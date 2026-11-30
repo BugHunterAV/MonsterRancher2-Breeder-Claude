@@ -1,0 +1,230 @@
+// storage.js — Persistência local (Auto-Save), Geladeira Virtual e Links Compartilháveis
+(function (root) {
+    'use strict';
+
+    const dataRef = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+        ? require('./data.js')
+        : root;
+
+    const { MONSTER_DATA } = dataRef;
+
+    const STORAGE_KEYS = {
+        STATE: 'mr2_state_v2',
+        FREEZER: 'mr2_freezer_v2'
+    };
+
+    function safeGetItem(key) {
+        try {
+            return window.localStorage.getItem(key);
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function safeSetItem(key, value) {
+        try {
+            window.localStorage.setItem(key, value);
+            return true;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function loadAppState() {
+        const raw = safeGetItem(STORAGE_KEYS.STATE);
+        if (!raw) return null;
+        try {
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function saveAppState(state) {
+        if (!state || typeof state !== 'object') return false;
+        return safeSetItem(STORAGE_KEYS.STATE, JSON.stringify(state));
+    }
+
+    function sanitizeMonster(m) {
+        if (!m || typeof m !== 'object') return null;
+        if (!MONSTER_DATA[m.main]) return null;
+        const sub = MONSTER_DATA[m.sub] ? m.sub : m.main;
+        const rawStats = Array.isArray(m.stats) && m.stats.length === 6 ? m.stats : MONSTER_DATA[m.main].baseline;
+        const stats = rawStats.map(v => Math.max(0, Math.min(999, Math.floor(Number(v) || 0))));
+        const name = (typeof m.name === 'string' && m.name.trim()) ? m.name.trim().slice(0, 24) : m.main;
+
+        return {
+            id: m.id || `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            name,
+            main: m.main,
+            sub,
+            stats,
+            createdAt: m.createdAt || new Date().toISOString()
+        };
+    }
+
+    function getFreezer() {
+        const raw = safeGetItem(STORAGE_KEYS.FREEZER);
+        if (!raw) return [];
+        try {
+            const arr = JSON.parse(raw);
+            if (!Array.isArray(arr)) return [];
+            return arr.map(sanitizeMonster).filter(Boolean);
+        } catch (_) {
+            return [];
+        }
+    }
+
+    function saveFreezerList(list) {
+        return safeSetItem(STORAGE_KEYS.FREEZER, JSON.stringify(list));
+    }
+
+    function saveToFreezer(monster) {
+        const clean = sanitizeMonster(monster);
+        if (!clean) return null;
+        const list = getFreezer();
+        list.unshift(clean);
+        saveFreezerList(list);
+        return clean;
+    }
+
+    function deleteFromFreezer(id) {
+        const list = getFreezer().filter(item => item.id !== id);
+        saveFreezerList(list);
+        return list;
+    }
+
+    function exportFreezerJSON() {
+        const list = getFreezer();
+        return JSON.stringify({
+            app: 'MR2 Breeder',
+            version: 2,
+            exportedAt: new Date().toISOString(),
+            monsters: list
+        }, null, 2);
+    }
+
+    function importFreezerJSON(jsonText) {
+        const parsed = JSON.parse(jsonText);
+        const items = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.monsters) ? parsed.monsters : null);
+        if (!items) {
+            throw new Error('Formato de arquivo inválido.');
+        }
+
+        const existing = getFreezer();
+        const existingSigs = new Set(existing.map(m => `${m.name}|${m.main}|${m.sub}|${m.stats.join(',')}`));
+        let added = 0;
+
+        items.forEach(item => {
+            const clean = sanitizeMonster({ ...item, id: undefined });
+            if (!clean) return;
+            const sig = `${clean.name}|${clean.main}|${clean.sub}|${clean.stats.join(',')}`;
+            if (!existingSigs.has(sig)) {
+                existing.unshift(clean);
+                existingSigs.add(sig);
+                added++;
+            }
+        });
+
+        saveFreezerList(existing);
+        return { added, total: existing.length };
+    }
+
+    function toBase64Url(str) {
+        const bytes = new TextEncoder().encode(str);
+        let bin = '';
+        bytes.forEach(b => { bin += String.fromCharCode(b); });
+        return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function fromBase64Url(b64) {
+        const padded = b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4);
+        const bin = atob(padded);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) {
+            bytes[i] = bin.charCodeAt(i);
+        }
+        return new TextDecoder().decode(bytes);
+    }
+
+    function encodeComboToHash(state) {
+        const payload = {
+            v: 2,
+            p1: {
+                n: (state.p1.name || '').slice(0, 24),
+                m: state.p1.main,
+                s: state.p1.sub,
+                st: state.p1.stats
+            },
+            p2: {
+                n: (state.p2.name || '').slice(0, 24),
+                m: state.p2.main,
+                s: state.p2.sub,
+                st: state.p2.stats
+            },
+            it: state.seasoning || '',
+            gp: Boolean(state.goldenPeach),
+            sp: Boolean(state.silverPeach)
+        };
+        return `#combo=${toBase64Url(JSON.stringify(payload))}`;
+    }
+
+    function decodeComboFromHash(hashStr) {
+        if (!hashStr || !hashStr.startsWith('#combo=')) return null;
+        try {
+            const encoded = hashStr.slice('#combo='.length);
+            const data = JSON.parse(fromBase64Url(encoded));
+            if (!data || !data.p1 || !data.p2) return null;
+            if (!MONSTER_DATA[data.p1.m] || !MONSTER_DATA[data.p2.m]) return null;
+
+            const cleanStats = arr => (Array.isArray(arr) && arr.length === 6)
+                ? arr.map(v => Math.max(0, Math.min(999, Math.floor(Number(v) || 0))))
+                : null;
+
+            const s1 = cleanStats(data.p1.st);
+            const s2 = cleanStats(data.p2.st);
+            if (!s1 || !s2) return null;
+
+            return {
+                p1: {
+                    name: typeof data.p1.n === 'string' ? data.p1.n : '',
+                    main: data.p1.m,
+                    sub: MONSTER_DATA[data.p1.s] ? data.p1.s : data.p1.m,
+                    stats: s1
+                },
+                p2: {
+                    name: typeof data.p2.n === 'string' ? data.p2.n : '',
+                    main: data.p2.m,
+                    sub: MONSTER_DATA[data.p2.s] ? data.p2.s : data.p2.m,
+                    stats: s2
+                },
+                seasoning: typeof data.it === 'string' ? data.it : '',
+                goldenPeach: Boolean(data.gp),
+                silverPeach: Boolean(data.sp)
+            };
+        } catch (_) {
+            return null;
+        }
+    }
+
+    const STORAGE_EXPORTS = {
+        STORAGE_KEYS,
+        loadAppState,
+        saveAppState,
+        getFreezer,
+        saveToFreezer,
+        deleteFromFreezer,
+        exportFreezerJSON,
+        importFreezerJSON,
+        encodeComboToHash,
+        decodeComboFromHash
+    };
+
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = STORAGE_EXPORTS;
+    }
+    if (root) {
+        Object.assign(root, STORAGE_EXPORTS);
+    }
+})(typeof window !== 'undefined' ? window : globalThis);

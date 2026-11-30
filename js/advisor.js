@@ -1,279 +1,244 @@
-// advisor.js - I.A. de Matchmaking para Mínimo Esforço e Máximo Ganho
+// advisor.js — Motor de Matchmaking (Advisor) & Otimizador de Pai 2
+(function (root) {
+    'use strict';
 
-function switchTab(tabId) {
-    document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
-    document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
-    
-    document.querySelector(`.tab-btn[onclick="switchTab('${tabId}')"]`).classList.add('active');
-    document.getElementById(`tab-${tabId}`).classList.add('active');
-}
+    const dataRef = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+        ? require('./data.js')
+        : root;
+    const breedRef = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+        ? require('./breeding.js')
+        : root;
 
-function runAdvisor() {
-    const main1 = document.getElementById('p1-main').value;
-    if (!main1) {
-        alert("Selecione pelo menos a Raça Principal do Pai 1 na aba 'Calculadora' primeiro!");
-        switchTab('calculator');
-        return;
-    }
-    
-    const resultsDiv = document.getElementById('adv-results');
-    resultsDiv.innerHTML = `<div class="spinner active" style="display:block; margin-top:20px;">🧠 ACENDENDO REDE NEURAL... CALCULANDO MAIS DE 1.400 CRUZES POSSÍVEIS... ◂</div>`;
-    
-    // Defer for UI update
-    setTimeout(() => {
-        executeAdvisorAlgorithm();
-    }, 150);
-}
+    const { GAIN_TO_MULT, MONSTER_DATA, BREED_LIST, STARTER_BREEDS } = dataRef;
+    const {
+        get_breed,
+        get_combined_gains,
+        get_combined_baseline,
+        calc_lifespan,
+        calc_adjusted,
+        get_baseline_order,
+        count_matches,
+        breed_child_name
+    } = breedRef;
 
-function executeAdvisorAlgorithm() {
-    const p1 = {
-        main: document.getElementById('p1-main').value,
-        sub: document.getElementById('p1-sub').value,
-        stats: [
-            parseInt(document.getElementById(`p1-life`).value)||0,
-            parseInt(document.getElementById(`p1-pow`).value)||0,
-            parseInt(document.getElementById(`p1-int`).value)||0,
-            parseInt(document.getElementById(`p1-skl`).value)||0,
-            parseInt(document.getElementById(`p1-spd`).value)||0,
-            parseInt(document.getElementById(`p1-def`).value)||0
-        ]
-    };
-    
-    const { order_abbr: p1Order } = calc_adjusted(p1.main, p1.sub, p1.stats);
+    /**
+     * Calcula os status mínimos que um monstro (main/sub) precisa ter
+     * para alinhar sua ordem ajustada com targetOrderIdx, gastando o menor esforço possível.
+     */
+    function computeMinimalStatsForOrder(main, sub, targetOrderIdx, minStatsOverride) {
+        const effectiveSub = sub || main;
+        const gains = get_combined_gains(main, effectiveSub);
+        const baseline = get_combined_baseline(main, effectiveSub);
+        const mults = gains.map(g => GAIN_TO_MULT[g] ?? 1.0);
+        const stats = [0, 0, 0, 0, 0, 0];
 
-    document.getElementById('adv-parent1-summary').innerHTML = `
-        <div style="color:var(--dim); font-size:16px;">O Advisor baseará a compatibilidade para maximizar a herança do PAI 1:</div>
-        <div style="font-size:24px; color:var(--gold); margin-top:8px;">${p1.main} / ${p1.sub}</div>
-        <div style="color:var(--purple); font-size:18px; margin-top:6px; letter-spacing:2px;">Alvo Genético: ${p1Order.join(' › ')}</div>
-    `;
+        let maxLowerAdj = 0;
 
-    let bestMatches = [];
+        // Varre da pior posição (5) para a melhor (0) garantindo crescimento estrito
+        for (let pos = 5; pos >= 0; pos--) {
+            const idx = targetOrderIdx[pos];
+            const floorVal = minStatsOverride
+                ? Math.max(baseline[idx], Math.min(999, Math.floor(minStatsOverride[idx] || 0)))
+                : baseline[idx];
 
-    // Alvos em ordem decrescente longa para garantir que as "Bases" de filhote não quebrem a corda
-    const TARGET_ADJ = [400, 320, 240, 160, 80, 20]; 
+            if (mults[idx] === 0) {
+                // Ganho E (x0.0): valor ajustado é sempre 0, nunca gaste treino à toa
+                stats[idx] = floorVal;
+                continue;
+            }
 
-    BREED_LIST.forEach(p2Main => {
-        BREED_LIST.forEach(p2Sub => {
-            let possible_children = new Set();
-            [p1.main, p1.sub].forEach(b1 => {
-                [p1.main, p1.sub, p2Main, p2Sub].forEach(b2 => {
-                    if (b1 && b2 && b1 !== "" && b2 !== "") possible_children.add(b1+"|"+b2);
-                });
-            });
-            [p2Main, p2Sub].forEach(b1 => {
-                [p1.main, p1.sub, p2Main, p2Sub].forEach(b2 => {
-                    if (b1 && b2 && b1 !== "" && b2 !== "") possible_children.add(b1+"|"+b2);
-                });
-            });
+            const targetAdj = (pos === 5) ? 0 : (maxLowerAdj + 5);
+            let req = Math.ceil(targetAdj / mults[idx]);
+            req = Math.max(floorVal, Math.min(999, req));
 
-            possible_children.forEach(combo => {
-                let [cm, cs] = combo.split("|");
-                let { order_abbr: childOrder, baseline } = get_baseline_order(cm);
+            while (req < 999 && pos < 5 && Math.floor(req * mults[idx]) <= maxLowerAdj) {
+                req++;
+            }
 
-                let m1 = count_matches(p1Order, childOrder);
-                if (m1 < 4) return; // Se for combinação ruim pro Pai 1, aborta pra salvar RAM
-
-                let p2Stats = [0,0,0,0,0,0];
-                let p2Difficulty = 0;
-                let p2Baseline = get_breed(p2Main).baseline;
-                
-                // Engenharia reversa: calcular o menor treino possível de P2 pra bater a Ordem do Bebê
-                for(let i=0; i<6; i++) {
-                    let statAbbr = childOrder[i];
-                    let idx = STAT_ABBR.indexOf(statAbbr);
-                    let mult = GAIN_TO_MULT[ get_breed(p2Main).gains[idx] ];
-                    
-                    let rawReq = 0;
-                    if (mult === 0) rawReq = 999;
-                    else rawReq = Math.ceil(TARGET_ADJ[i] / mult);
-                    
-                    rawReq = Math.max(rawReq, p2Baseline[idx]); 
-                    if (rawReq > 999) rawReq = 999;
-                    
-                    p2Stats[idx] = rawReq;
-                    p2Difficulty += rawReq;
-                }
-
-                const { order_abbr: p2ActualOrder } = calc_adjusted(p2Main, p2Sub, p2Stats);
-                let m2 = count_matches(p2ActualOrder, childOrder);
-                let total_matches = m1 + m2;
-                
-                // Ignorar parceiros que não dão match perfeito (ou excelente)
-                if (total_matches < 10) return;
-
-                let factor = (total_matches / 24) + 0.1;
-                let predTotal = 0;
-                let predicted_stats = [0,0,0,0,0,0];
-                for (let i = 0; i < 6; i++) {
-                    let inherited = Math.floor( ((p1.stats[i] + p2Stats[i]) / 2) * factor );
-                    predicted_stats[i] = baseline[i] + inherited;
-                    predTotal += predicted_stats[i];
-                }
-
-                bestMatches.push({
-                    p2Main, p2Sub, p2Stats, p2Difficulty,
-                    childMain: cm, childSub: cs,
-                    m1, m2, total_matches, predTotal,
-                    p2ActualOrder
-                });
-            });
-        });
-    });
-
-    // Ordenação: 1º Melhores Matches, 2º Menor Esforço (Dificuldade), 3º Specs Finais Filhote
-    bestMatches.sort((a,b) => {
-        if (b.total_matches !== a.total_matches) return b.total_matches - a.total_matches;
-        if (a.p2Difficulty !== b.p2Difficulty) return a.p2Difficulty - b.p2Difficulty;
-        return b.predTotal - a.predTotal;
-    });
-
-    // Remover duplicatas de Raças para P2 (Apenas 1 indicação de Zuum/Suezo, por ex)
-    let uniqueResults = [];
-    let seenParents = new Set();
-    for (let m of bestMatches) {
-        let sig = m.p2Main + "_" + m.p2Sub;
-        if (!seenParents.has(sig)) {
-            seenParents.add(sig);
-            uniqueResults.push(m);
+            stats[idx] = req;
+            const actualAdj = Math.floor(req * mults[idx]);
+            if (actualAdj > maxLowerAdj) {
+                maxLowerAdj = actualAdj;
+            }
         }
-        if (uniqueResults.length >= 5) break; 
+
+        const adjInfo = calc_adjusted(main, effectiveSub, stats);
+        const targetOrderAbbr = targetOrderIdx.map(i => dataRef.STAT_ABBR[i]);
+        const matches = count_matches(adjInfo.order_abbr, targetOrderAbbr);
+
+        let effort = 0;
+        let totalStats = 0;
+        for (let i = 0; i < 6; i++) {
+            effort += Math.max(0, stats[i] - baseline[i]);
+            totalStats += stats[i];
+        }
+
+        return {
+            stats,
+            baseline,
+            adjusted: adjInfo.adjusted,
+            order_abbr: adjInfo.order_abbr,
+            order_idx: adjInfo.order_idx,
+            matches,
+            effort,
+            totalStats
+        };
     }
 
-    renderAdvisorResults(uniqueResults, p1);
-}
+    /**
+     * Encontra os melhores parceiros (Pai 2) para um Pai 1 informado.
+     */
+    function findBestPartners(p1, options = {}) {
+        const starterOnly = Boolean(options.starterOnly);
+        const limit = options.limit || 6;
 
-function renderAdvisorResults(matches, p1) {
-    const resDiv = document.getElementById('adv-results');
-    if (matches.length === 0) {
-        resDiv.innerHTML = `<div class="dadge-box" style="margin-top:20px; color:var(--red);">Nenhum parceiro viável encontrado para combinar 100% com essa base sem estragar os stats (Tente aumentar ou espalhar mais os status do Pai 1).</div>`;
-        return;
+        if (!p1 || !get_breed(p1.main)) return [];
+        const p1Sub = get_breed(p1.sub) ? p1.sub : p1.main;
+        const p1Stats = (p1.stats || [0,0,0,0,0,0]).map(v => Math.max(0, Math.min(999, Math.floor(Number(v) || 0))));
+        const p1Calc = calc_adjusted(p1.main, p1Sub, p1Stats);
+
+        const pool = starterOnly ? STARTER_BREEDS : BREED_LIST;
+        const bestByPartner = new Map();
+
+        for (let i = 0; i < pool.length; i++) {
+            const p2Main = pool[i];
+            for (let j = 0; j < pool.length; j++) {
+                const p2Sub = pool[j];
+
+                const childCombos = new Set();
+                const p1Slots = [p1.main, p1Sub];
+                const p2Slots = [p2Main, p2Sub];
+                const allSlots = [p1.main, p1Sub, p2Main, p2Sub];
+
+                p1Slots.forEach(b1 => allSlots.forEach(b2 => childCombos.add(`${b1}|${b2}`)));
+                p2Slots.forEach(b1 => allSlots.forEach(b2 => childCombos.add(`${b1}|${b2}`)));
+
+                childCombos.forEach(combo => {
+                    const [cm, cs] = combo.split('|');
+                    const bl = get_baseline_order(cm, cs);
+
+                    const m1 = count_matches(p1Calc.order_abbr, bl.order_abbr);
+                    if (m1 < 4) return;
+
+                    const minP2 = computeMinimalStatsForOrder(p2Main, p2Sub, bl.order_idx);
+                    const m2 = minP2.matches;
+                    const total_matches = m1 + m2;
+                    if (total_matches < 10) return;
+
+                    const factor = (total_matches / 24) + 0.10 + (total_matches === 12 ? 0.04 : 0.02);
+                    const predicted_stats = [];
+                    let predTotal = 0;
+                    for (let k = 0; k < 6; k++) {
+                        const inherited = Math.floor(((p1Stats[k] + minP2.stats[k]) / 2) * factor);
+                        const val = Math.min(999, Math.max(1, bl.baseline[k] + inherited));
+                        predicted_stats.push(val);
+                        predTotal += val;
+                    }
+
+                    const lifespan = calc_lifespan(cm, cs);
+                    const partnerKey = `${p2Main}|${p2Sub}`;
+
+                    const candidate = {
+                        p2Main,
+                        p2Sub,
+                        p2Starter: Boolean(MONSTER_DATA[p2Main].starter && MONSTER_DATA[p2Sub].starter),
+                        p2Stats: minP2.stats,
+                        p2Baseline: minP2.baseline,
+                        p2Effort: minP2.effort,
+                        p2TotalStats: minP2.totalStats,
+                        p2ActualOrder: minP2.order_abbr,
+                        childMain: cm,
+                        childSub: cs,
+                        childName: breed_child_name(cm, cs),
+                        childOrder: bl.order_abbr,
+                        childLifespan: lifespan,
+                        m1,
+                        m2,
+                        total_matches,
+                        predicted_stats,
+                        predTotal
+                    };
+
+                    const existing = bestByPartner.get(partnerKey);
+                    if (
+                        !existing ||
+                        candidate.total_matches > existing.total_matches ||
+                        (candidate.total_matches === existing.total_matches && candidate.p2Effort < existing.p2Effort) ||
+                        (candidate.total_matches === existing.total_matches && candidate.p2Effort === existing.p2Effort && candidate.predTotal > existing.predTotal)
+                    ) {
+                        bestByPartner.set(partnerKey, candidate);
+                    }
+                });
+            }
+        }
+
+        const results = Array.from(bestByPartner.values());
+        results.sort((a, b) => {
+            if (b.total_matches !== a.total_matches) return b.total_matches - a.total_matches;
+            if (a.p2Effort !== b.p2Effort) return a.p2Effort - b.p2Effort;
+            return b.predTotal - a.predTotal;
+        });
+
+        return results.slice(0, limit);
     }
 
-    let html = `<div class="children-header" style="margin-top:24px;">🏆 TOP 5 PARCEIROS PERFEITOS (MENOR ESFORÇO)</div>`;
-    
-    matches.forEach((m, idx) => {
-        const delays = (idx * 0.15).toFixed(2);
-        const st = m.p2Stats;
-        const argString = `'${m.p2Main}','${m.p2Sub}',${st[0]},${st[1]},${st[2]},${st[3]},${st[4]},${st[5]}`;
+    /**
+     * Otimiza os stats do Pai 2 atual para maximizar o match com o melhor filhote possível.
+     */
+    function optimizeParent2ForChild(p1, p2Main, p2Sub, targetChildMain, targetChildSub) {
+        if (!p1 || !get_breed(p1.main) || !get_breed(p2Main)) return null;
+        const p1Sub = get_breed(p1.sub) ? p1.sub : p1.main;
+        const p2EffSub = get_breed(p2Sub) ? p2Sub : p2Main;
+        const p1Stats = (p1.stats || [0,0,0,0,0,0]).map(v => Math.max(0, Math.min(999, Math.floor(Number(v) || 0))));
+        const p1Calc = calc_adjusted(p1.main, p1Sub, p1Stats);
 
-        let difficultyClass = m.p2Difficulty > 2000 ? 'var(--red)' : m.p2Difficulty > 1200 ? 'var(--gold)' : 'var(--green)';
-        let difficultyLabel = m.p2Difficulty > 2000 ? 'Treino Pesado' : m.p2Difficulty > 1200 ? 'Treino Médio' : 'Extremamente Fácil / Direto do Market';
+        let chosenMain = targetChildMain;
+        let chosenSub = targetChildSub;
 
-        html += `
-        <div class="panel stagger-anim" style="animation-delay: ${delays}s; display:block; opacity:0; margin-bottom:16px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:12px; margin-bottom:12px;">
-                <div>
-                    <h4 style="margin:0; font-size:12px; color:var(--cyan);">SUGESTÃO #${idx+1}</h4>
-                    <div style="font-size:26px; color:var(--text); margin-top:8px;">${m.p2Main} / ${m.p2Sub}</div>
-                </div>
-                <div style="text-align:right">
-                    <div style="font-family:'Press Start 2P',monospace; font-size:12px; color:var(--gold);">DADGE SCORE: ${m.total_matches}/12</div>
-                    <div style="color:var(--dim); font-size:15px; margin-top:6px;">Gera Bebê: <strong style="color:#fff">${m.childMain} / ${m.childSub}</strong></div>
-                </div>
-            </div>
+        if (!get_breed(chosenMain)) {
+            // Escolhe automaticamente o filhote possível com melhor alinhamento pro Pai 1
+            const combos = new Set();
+            [p1.main, p1Sub, p2Main, p2EffSub].forEach(b1 => {
+                [p1.main, p1Sub, p2Main, p2EffSub].forEach(b2 => combos.add(`${b1}|${b2}`));
+            });
+            let bestScore = -1;
+            combos.forEach(c => {
+                const [cm, cs] = c.split('|');
+                const bl = get_baseline_order(cm, cs);
+                const m1 = count_matches(p1Calc.order_abbr, bl.order_abbr);
+                const minP2 = computeMinimalStatsForOrder(p2Main, p2EffSub, bl.order_idx);
+                const score = m1 + minP2.matches;
+                if (score > bestScore) {
+                    bestScore = score;
+                    chosenMain = cm;
+                    chosenSub = cs;
+                }
+            });
+        }
 
-            <div style="color:var(--purple); font-size:16px; margin-bottom:8px;">Alvo Genético P2 Formado: ${m.p2ActualOrder.join('›')}</div>
-            
-            <div style="margin-bottom:10px; font-size:16px; color:var(--dim);">Crie o parceiro e treine SOMENTE até atingir estes Atributos ideais Mínimos para bater o multiplicador:</div>
-            
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:20px;color:var(--text);font-weight:bold; background:#00000040; padding:12px; border-radius:4px; border:1px solid #ffffff10;">
-                <div style="color:#ff8080">❤ Life: ${st[0]}</div> <div style="color:#ffd080">💪 Power: ${st[1]}</div>
-                <div style="color:#80ff80">🧠 Intel: ${st[2]}</div> <div style="color:#80d0ff">⚔ Skill: ${st[3]}</div>
-                <div style="color:#ff80ff">💨 Speed: ${st[4]}</div> <div style="color:#ffff80">🛡 Defense: ${st[5]}</div>
-            </div>
-            
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:16px;">
-                <div style="font-size:16px; color:${difficultyClass};">Esforço Total: ${m.p2Difficulty} pts (${difficultyLabel})</div>
-                <button class="tab-btn" style="background:var(--cyan); color:#000; padding:8px 16px; border-radius:4px; border:none; margin:0;" onclick="importP2(${argString})">📥 IMPORTAR COMO PAI 2</button>
-            </div>
-        </div>`;
-    });
-    resDiv.innerHTML = html;
-}
+        const bl = get_baseline_order(chosenMain, chosenSub || chosenMain);
+        const minP2 = computeMinimalStatsForOrder(p2Main, p2EffSub, bl.order_idx);
 
-function importP2(main, sub, l, p, i, sk, sp, d) {
-    // Definimos os valores nos selects
-    const mainEl = document.getElementById('p2-main');
-    const subEl = document.getElementById('p2-sub');
-    
-    if (mainEl) mainEl.value = main;
-    if (subEl) subEl.value = sub;
-    
-    // Definimos os stats vindos do advisor (sobrescrevendo qualquer valor anterior)
-    document.getElementById('p2-life').value = l;
-    document.getElementById('p2-pow').value = p;
-    document.getElementById('p2-int').value = i;
-    document.getElementById('p2-skl').value = sk;
-    document.getElementById('p2-spd').value = sp;
-    document.getElementById('p2-def').value = d;
-    
-    // Forçamos a atualização da interface do Parent 2
-    updateAdjustedUI('p2');
-    
-    // Executamos o cálculo de combinação total
-    processCombination();
-    
-    // Mudamos para a aba da calculadora
-    switchTab('calculator');
-    
-    // Feedback visual opcional: scroll para o topo
-    window.scrollTo({top: 0, behavior: 'smooth'});
-}
-
-function optimizeCurrentP2() {
-    const p1Main = document.getElementById('p1-main').value;
-    const p1Sub = document.getElementById('p1-sub').value;
-    const p2Main = document.getElementById('p2-main').value;
-    const p2Sub = document.getElementById('p2-sub').value;
-    
-    if(!p1Main || !p2Main) {
-        alert("Selecione os monstros Pai 1 e Pai 2 primeiro!");
-        return;
+        return {
+            childMain: chosenMain,
+            childSub: chosenSub || chosenMain,
+            childName: breed_child_name(chosenMain, chosenSub || chosenMain),
+            p2Stats: minP2.stats,
+            matchesP2: minP2.matches,
+            effort: minP2.effort
+        };
     }
 
-    const p1Stats = [
-        parseInt(document.getElementById(`p1-life`).value)||0,
-        parseInt(document.getElementById(`p1-pow`).value)||0,
-        parseInt(document.getElementById(`p1-int`).value)||0,
-        parseInt(document.getElementById(`p1-skl`).value)||0,
-        parseInt(document.getElementById(`p1-spd`).value)||0,
-        parseInt(document.getElementById(`p1-def`).value)||0
-    ];
-    
-    const { order_abbr: p1Order } = calc_adjusted(p1Main, p1Sub, p1Stats);
-    
-    // Tenta encontrar qual filhote essa cruza prioriza (mais provável)
-    // Para simplificar, pegamos o primeiro filho possível da lista que tenha a mesma Main do P1 ou P2
-    let cm = p1Main; 
-    let cs = p2Main;
-    let { order_abbr: childOrder } = get_baseline_order(cm);
+    const ADVISOR_EXPORTS = {
+        computeMinimalStatsForOrder,
+        findBestPartners,
+        optimizeParent2ForChild
+    };
 
-    // Alvos ideais
-    const TARGET_ADJ = [400, 320, 240, 160, 80, 20]; 
-    const p2Baseline = get_breed(p2Main).baseline;
-    const p2Gains = get_breed(p2Main).gains;
-    
-    let optimized = [0,0,0,0,0,0];
-    for(let i=0; i<6; i++) {
-        let statAbbr = childOrder[i];
-        let idx = STAT_ABBR.indexOf(statAbbr);
-        let mult = GAIN_TO_MULT[p2Gains[idx]];
-        
-        let req = (mult === 0) ? 999 : Math.ceil(TARGET_ADJ[i] / mult);
-        optimized[idx] = Math.max(req, p2Baseline[idx]);
-        if(optimized[idx] > 999) optimized[idx] = 999;
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = ADVISOR_EXPORTS;
     }
-
-    // Aplicar ao UI
-    document.getElementById('p2-life').value = optimized[0];
-    document.getElementById('p2-pow').value = optimized[1];
-    document.getElementById('p2-int').value = optimized[2];
-    document.getElementById('p2-skl').value = optimized[3];
-    document.getElementById('p2-spd').value = optimized[4];
-    document.getElementById('p2-def').value = optimized[5];
-    
-    updateAdjustedUI('p2');
-    processCombination();
-    
-    alert("✨ Stats do Pai 2 otimizados para se alinhar perfeitamente à ordem genética do filhote!");
-}
+    if (root) {
+        Object.assign(root, ADVISOR_EXPORTS);
+    }
+})(typeof window !== 'undefined' ? window : globalThis);

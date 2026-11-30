@@ -1,68 +1,45 @@
-# MR2 Breeding Calculator & Advisor 🐉
+# MR2 Breeder — Calculadora & Guia de Cruzas 🐉
 
-Calculadora de combinações e IA de Matchmaking para **Monster Rancher 2 DX (Steam)**. 
-Totalmente construída como uma *Single Page Application (SPA)* Client-Side com Vanilla JS. Sem backend, sem instalações complicadas, roda direto no navegador!
-
-![MR2 Breeder Interface](https://breedermonster.vercel.app/)
-
-
-SITE Temporariamente hospedado: 
-<a href="https://breedermonster.vercel.app/" target="_blank" rel="noopener noreferrer">
-Hospedado VERCEL - breedermonster.vercel.app
-</a>
+Calculadora de combinações, Advisor de Matchmaking e Planejador Reverso para **Monster Rancher 2 / Monster Rancher 2 DX (Steam)**.  
+100% client-side em Vanilla HTML/CSS/JS — funciona abrindo `index.html` direto no navegador ou hospedado estaticamente (Vercel / GitHub Pages).
 
 ## 🚀 Como usar
 
-Como o projeto agora é 100% frontend estático, existem duas maneiras super simples de usar:
+### Opção 1: Rodar localmente
+1. Dê um duplo clique no arquivo `index.html` (ou sirva a pasta com qualquer servidor estático).
+2. O aplicativo abre no navegador pronto para uso, sem instalações.
 
-### Opção 1: Rodar Localmente
-1. Dê um duplo clique no arquivo `index.html`.
-2. O seu navegador padrão vai abrir o aplicativo imediatamente. Pronto!
-
-### Opção 2: Hospedagem (Vercel/GitHub Pages)
-Se o projeto estiver hospedado na Vercel ou GitHub Pages, basta acessar o link do projeto. As atualizações entram no ar instantaneamente.
+### Opção 2: Hospedagem estática
+Compatível com **Vercel**, **GitHub Pages** ou qualquer host de arquivos estáticos.
 
 ---
 
 ## ✨ Funcionalidades
 
-### 🧮 Calculadora de Breeding (Manual e via Save File)
-- **Leitura de Save Files (.sav):** Suporte nativo via File API para ler arquivos `.sav` do Monster Rancher 2 DX e extrair os status dos monstros congelados da geladeira automaticamente! (Tudo acontece no seu navegador, nada é enviado para servidores).
-- **Cálculo de Stats Ajustados:** Usa as fórmulas originais do jogo (com multiplicadores por raça oculta) para determinar a ordem genética.
-- **Predição Exata de Status Inicial:** Em vez de apenas dar uma nota de compatibilidade, o app usa a matriz matemática do jogo para calcular exatamente com quais status o filhote vai nascer.
-- **Longevidade (Lifespan):** Cálculo exato da longevidade herdada, penalizando ou bonificando dependendo da diferença genética das classes dos pais.
-- **Itens de Combinação (Secret Seasonings):** Suporte para todos os itens de desbloqueio de raças secretas, peixes (+Lifespan) e chips (+Status).
-- **Chart.js Radar:** Vizualização em gráfico de aranha comparando o Pai 1, Pai 2 e o melhor Filhote.
-
-### 🧠 Breeding Advisor (I.A. de Matchmaking)
-O coração da engenharia reversa do app! 
-Em vez de você ficar chutando pais, o Advisor diz quem você deve procurar:
-1. Você seleciona o Pai 1.
-2. O algoritmo calcula todas as **1.400 cruzas possíveis**.
-3. Ele filtra parceiros impossíveis e encontra as 5 combinações que geram o melhor filhote com o menor "*Dadge Score*", ou seja, a **Compatibilidade Perfeita**.
-4. **Otimização de Esforço:** A IA calcula o "Status Mínimo" que o Pai 2 precisará ter nas posições chave. Nada de treinar 999 em tudo à toa. Ele te dá o esqueleto exato do treino!
-5. **Importação Rápida:** Um clique importa a sugestão direto para a Calculadora principal.
-
----
-
-## ⚙️ Como o Breeding funciona (A mecânica real do MR2)
-
-O jogo usa stats **AJUSTADOS**, não os brutos:
-- Cada raça tem um multiplicador por stat (ex: Tiger tem Skill x2.0, Defense x0.0)
-- O `stat ajustado = stat_atual × multiplicador`
-- Os stats são **ordenados** do maior para o menor.
-- O jogo compara a **ordem** do Pai 1 e Pai 2 com a **ordem baseline** do tipo de monstro do filho gerado.
-- Cada "match" na ordem = +1 ponto de compatibilidade (máximo de 6 por pai, 12 no total).
-- Mais matches = O filhote herda um percentual MUITO maior dos status dos pais. Poucos matches = O jogo pune a cruza e o filhote nasce fraco.
-
-**Por isso seu monstro 999 gera um bebê fraco:**
-Se você colocar 999 em tudo, a ordem genética do seu monstro vira o padrão da raça DELE. Se a ordem base do filhote for diferente, o jogo não registra os matches genéticos e "quebra" as pontes de herança.
- *Use o recurso de **I.A. Otimizadora de Stats** no Advisor para saber exatamente qual status segurar e qual aumentar para bater a ordem!*
+- **Base Oficial das 38 Raças (MR2 / MR2 DX):** Inclui todas as 38 espécies oficiais (incluindo `Mocchi` e `Ape`), com multiplicadores de ganho reais (`A = 2.0x` até `E = 0.0x`), baselines combinadas (Main + Sub) e longevidades exatas (`60% Main + 40% Sub`).
+- **Simular Cruza (com Prévia ao Vivo):**
+  - Busca rápida de raças com indicação de ★ Inicial vs 🔒 Desbloqueável.
+  - Prévia instantânea do melhor filhote e nota de compatibilidade enquanto você digita.
+  - Diagnóstico prático explicando *por que* deu aquela nota e o que ajustar nos pais.
+  - Gráfico Radar interativo (Chart.js v4) atualizado ao clicar em qualquer filhote possível.
+  - Separação correta entre **Itens de Fusão** (Secret Seasonings & Disc Chips) e **Projeção de Pêssegos** (Golden/Silver Peach).
+- **Achar Parceiro (Advisor):**
+  - Encontra os melhores parceiros para o seu Pai 1 com o menor esforço adicional de treino.
+  - Opção **"Apenas raças iniciais"** para quem está no começo do jogo.
+- **Planejar Filhote (Target Breeder):**
+  - Perfis rápidos de meta (*Iniciante*, *Equilibrado*, *Competitivo*) e cálculo reverso ultrarrápido com revalidação exata da nota final.
+- **Geladeira Virtual & Compartilhamento:**
+  - Salve seus monstros no navegador (`localStorage`), exporte/importe backup em JSON e compartilhe cruzas por link.
+  - Leitura local de arquivos `.sav` do MR2 DX com seleção quando múltiplos monstros são detectados.
 
 ---
 
-## 📊 Dados das Raças
-Baseado na dump da engine do jogo original (PS1) cruzado com a versão DX. Todos os multiplicadores, baseline stats e longevidades base são idênticos aos rodados nos servidores e código fonte do Monster Rancher 2.
+## ⚙️ Como funciona o Breeding no MR2
+
+1. Cada raça tem multiplicadores internos (`2.0x`, `1.5x`, `1.0x`, `0.5x`, `0.0x`) para cada um dos 6 stats.
+2. O jogo multiplica os stats atuais pelos multiplicadores (sem limite artificial de 999) e **ordena do maior para o menor**.
+3. Essa ordem dos dois pais é comparada com a ordem natural (baseline) do filhote gerado.
+4. Quanto mais posições coincidirem (até **6 por pai / 12 no total**), maior o bônus herdado no nascimento!
 
 ## ⚖️ Disclaimer
-Projeto open-source e fan-made, criado para estudo de algoritmos de engenharia reversa e SPA architecture. Sem afiliação com Koei Tecmo / Tecmo.
+Projeto open-source e fan-made. Sem afiliação com Koei Tecmo / Tecmo.

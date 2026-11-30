@@ -3,241 +3,453 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MR2 Breeding Calculator</title>
-    
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323:wght@400&family=Inconsolata:wght@400;700&display=swap" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <title>MR2 Breeder — Calculadora & Guia de Cruzas (Monster Rancher 2 DX)</title>
 
-    <!-- CSS Estático Extraído -->
-    <link rel="stylesheet" href="css/style.css?v=4">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Press+Start+2P&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+
+    <link rel="stylesheet" href="css/style.css?v=21">
 </head>
 <body>
 
-<header>
-    <h1>MONSTER RANCHER 2<br>BREEDING CALCULATOR</h1>
-    <div class="subtitle">▸ Calculadora & Assistente de Matchmaking ◂</div>
-    
-    <div class="tabs">
-        <button class="tab-btn active" onclick="switchTab('calculator')">⚗️ CALCULADORA (CRUZA)</button>
-        <button class="tab-btn" onclick="switchTab('advisor')">🧠 ADVISOR (PAI 2)</button>
-        <button class="tab-btn" onclick="switchTab('target')">🎯 TARGET BREEDER</button>
+<div id="toast-container" aria-live="polite"></div>
+
+<header class="topbar">
+    <div class="topbar-inner">
+        <div class="brand">
+            <span class="brand-icon" aria-hidden="true">🐉</span>
+            <div>
+                <div class="brand-title-row">
+                    <h1>MR2 Breeder</h1>
+                    <span class="retro-badge">DX</span>
+                </div>
+                <p class="brand-sub">Calculadora de Cruzas & Matchmaking para Monster Rancher 2</p>
+            </div>
+        </div>
+
+        <div class="topbar-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-open-freezer">
+                ❄️ Geladeira <span class="count-pill" id="freezer-count">0</span>
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-guide">
+                ❓ Como Funciona
+            </button>
+        </div>
     </div>
+
+    <nav class="mode-tabs" aria-label="Modos da calculadora">
+        <button type="button" class="tab-btn active" data-tab="calculator">
+            <span class="tab-title">⚗️ Simular Cruza</span>
+            <span class="tab-desc">Já tenho 2 monstros e quero ver o filhote</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="advisor">
+            <span class="tab-title">🧭 Achar Parceiro</span>
+            <span class="tab-desc">Tenho 1 monstro e busco o par ideal</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="target">
+            <span class="tab-title">🎯 Planejar Filhote</span>
+            <span class="tab-desc">Quero criar um monstro específico</span>
+        </button>
+    </nav>
 </header>
 
-<main id="tab-calculator" class="tab-content active">
-    <!-- PARENT 1 -->
-    <div class="panel" data-label="PARENT 1 — PAI">
-        <!-- Save Section Frontend -> Parseia local com JS puro -->
-        <div class="save-section" id="save-section">
-            <h4>📂 LER ARQUIVO DE SAVE</h4>
-            <p class="save-note">No navegador, faremos leitura 100% segura do seu .sav local</p>
-            <input type="file" id="save-input1" accept=".sav" style="font-size: 14px; margin-top: 6px;">
-        </div>
-
-        <label>Nome do Monstro</label>
-        <input type="text" id="p1-name" placeholder="Ex: Collie" value="">
-
-        <div class="breed-row">
+<div class="page-shell">
+    <!-- Guia rápido para iniciantes -->
+    <section id="quick-guide" class="guide-card">
+        <div class="guide-head">
             <div>
-                <label>Raça Principal</label>
-                <select id="p1-main">
-                    <option value="">— selecionar —</option>
-                </select>
+                <span class="retro-chip">GUIA RÁPIDO · 30s</span>
+                <h2>Novo no Breeding de Monster Rancher 2? Entenda o segredo:</h2>
             </div>
-            <div>
-                <label>Sub-Raça</label>
-                <select id="p1-sub">
-                    <option value="">— selecionar —</option>
-                </select>
-            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-hide-guide">Entendi, ocultar</button>
         </div>
-        
-        <div id="p1-breed-info" style="margin-top:12px; padding:12px; background:#ffffff05; border:1px solid #ffffff10; border-radius:4px; display:none;"></div>
-
-        <div class="stats-grid">
-            <div class="stat-box"><label>❤ LIFE</label><input type="number" id="p1-life" min="0" max="999"></div>
-            <div class="stat-box"><label>💪 POWER</label><input type="number" id="p1-pow" min="0" max="999"></div>
-            <div class="stat-box"><label>🧠 INTEL</label><input type="number" id="p1-int" min="0" max="999"></div>
-            <div class="stat-box"><label>⚔ SKILL</label><input type="number" id="p1-skl" min="0" max="999"></div>
-            <div class="stat-box"><label>💨 SPEED</label><input type="number" id="p1-spd" min="0" max="999"></div>
-            <div class="stat-box"><label>🛡 DEFENSE</label><input type="number" id="p1-def" min="0" max="999"></div>
-        </div>
-
-        <div class="adj-display" id="adj1">
-            <h4 style="display:flex; justify-content:space-between; align-items:center;">
-                <span>STATS AJUSTADOS</span>
-                <span id="adj1-life-disp" style="background:#403010; padding:4px 8px; border-radius:4px; color:var(--gold);">⏳ --</span>
-            </h4>
-            <div id="adj1-rows"></div>
-            <div class="order-display" style="margin-top:8px">
-                <span class="order-label">ORDEM: </span>
-                <span class="order-val" id="adj1-order"></span>
-            </div>
-        </div>
-    </div>
-
-    <!-- PARENT 2 -->
-    <div class="panel" data-label="PARENT 2 — MÃE / CONGELADO">
-        <div class="save-section">
-            <h4>📂 LER ARQUIVO DE SAVE</h4>
-            <input type="file" id="save-input2" accept=".sav" style="font-size: 14px; margin-top: 6px;">
-        </div>
-
-        <label>Nome do Monstro</label>
-        <input type="text" id="p2-name" placeholder="Ex: Marigold" value="">
-
-        <div class="breed-row">
-            <div>
-                <label>Raça Principal</label>
-                <select id="p2-main">
-                    <option value="">— selecionar —</option>
-                </select>
-            </div>
-            <div>
-                <label>Sub-Raça</label>
-                <select id="p2-sub">
-                    <option value="">— selecionar —</option>
-                </select>
-            </div>
-        </div>
-
-        <div id="p2-breed-info" style="margin-top:12px; padding:12px; background:#ffffff05; border:1px solid #ffffff10; border-radius:4px; display:none;"></div>
-
-        <div class="stats-grid">
-            <div class="stat-box"><label>❤ LIFE</label><input type="number" id="p2-life" min="0" max="999"></div>
-            <div class="stat-box"><label>💪 POWER</label><input type="number" id="p2-pow" min="0" max="999"></div>
-            <div class="stat-box"><label>🧠 INTEL</label><input type="number" id="p2-int" min="0" max="999"></div>
-            <div class="stat-box"><label>⚔ SKILL</label><input type="number" id="p2-skl" min="0" max="999"></div>
-            <div class="stat-box"><label>💨 SPEED</label><input type="number" id="p2-spd" min="0" max="999"></div>
-            <div class="stat-box"><label>🛡 DEFENSE</label><input type="number" id="p2-def" min="0" max="999"></div>
-        </div>
-
-        <div class="adj-display" id="adj2">
-            <h4 style="display:flex; justify-content:space-between; align-items:center;">
-                <span>STATS AJUSTADOS</span>
-                <span id="adj2-life-disp" style="background:#403010; padding:4px 8px; border-radius:4px; color:var(--gold);">⏳ --</span>
-            </h4>
-            <div id="adj2-rows"></div>
-            <div class="order-display" style="margin-top:8px">
-                <span class="order-label">ORDEM: </span>
-                <span class="order-val" id="adj2-order"></span>
-            </div>
-        </div>
-    </div>
-
-    <!-- SECRET SEASONING AND COMBINE BUTTON -->
-    <div class="full-width" style="text-align:center; margin-top: 20px; margin-bottom: 24px; background: var(--bg2); padding: 20px; border: 1px dashed var(--magenta); border-radius: 6px; box-shadow: 0 0 15px #f0409010 inset;">
-        <label style="display:inline-block; margin-right: 10px; font-size: 20px; color: var(--magenta);">🪄 Aditivos da Cruza (Itens):</label>
-        <select id="secret-seasoning" style="width:420px; display:inline-block; font-size: 20px; cursor: pointer; border-color: var(--magenta);">
-            <option value="">— Nenhum Item —</option>
-            <optgroup label="Itens Secretos (Forçam a Raça Única)">
-                <option value="CrabsClaw">Crab's Claw ➔ Gera Arrow Head</option>
-                <option value="DoubleEdged">Double Edged ➔ Gera Durahan</option>
-                <option value="Mask">Mask ➔ Gera Joker</option>
-                <option value="DnaCapsule">DNA Capsule ➔ Gera Dragon</option>
-                <option value="Stick">Stick ➔ Gera Ghost</option>
-                <option value="Spear">Spear ➔ Gera Centaur</option>
-                <option value="DuckenDoll">Ducken Doll ➔ Gera Ducken</option>
-                <option value="UndineSlate">Undine Slate ➔ Gera Undine</option>
-                <option value="ZillaBeard">Zilla Beard ➔ Gera Zilla</option>
-                <option value="Ammonite">Ammonite ➔ Gera Niton</option>
-                <option value="FireFeather">Fire Feather ➔ Gera Phoenix</option>
-                <option value="MagicPot">Magic Pot ➔ Gera Bajarl</option>
-            </optgroup>
-            <optgroup label="Disc Chips Especiais (Soma Status ou Vida na Cruza)">
-                <option value="MockChip">Mock Chip ➔ +10 Semanas de Vida</option>
-                <option value="PlantChip">Plant Chip ➔ +10 Semanas de Vida</option>
-                <option value="GolemChip">Golem Chip ➔ +50 POWER</option>
-                <option value="DuckenChip">Ducken Chip ➔ +50 SPEED</option>
-                <option value="NagaChip">Naga Chip ➔ +50 SKILL</option>
-            </optgroup>
-            <optgroup label="Simuladores de Sobrevivência Pós-Cultivo (Peaches)">
-                <option value="GoldenPeach">Vou dar Golden Peach (+50 Sem.)</option>
-                <option value="SilverPeach">Vou dar Silver Peach (+25 Sem.)</option>
-                <option value="BothPeaches">Vou dar Ambos Pêssegos (+75 Sem.)</option>
-            </optgroup>
-        </select>
-        <div style="font-size: 14px; color: var(--dim); margin-top: 14px; line-height: 1.5;">
-            <strong style="color:var(--text)">Dica:</strong> Itens Secretos forçam a genética final mas aproveitam o bônus de cruza. Incluir <i>Peaches</i> no cálculo permite visualizar a estimativa da Vida Útil final real somada!
-        </div>
-    </div>
-
-    <div class="full-width" style="text-align:center">
-        <button class="btn btn-primary" id="btn-combine">
-            ⚗ CALCULAR COMBINAÇÃO ⚗
-        </button>
-    </div>
-
-    <!-- RESULTS -->
-    <div class="full-width panel" data-label="RESULTADO" id="results">
-        <div class="spinner" id="spinner">▸ CALCULANDO... ◂</div>
-        <div id="results-inner">
-            <div class="dadge-box" style="justify-content:center;">
-                <div class="dadge-text" style="color:var(--dim)">[ O resultado aparecerá aqui ]</div>
-            </div>
-        </div>
-    </div>
-</main>
-
-<main id="tab-advisor" class="tab-content">
-    <div class="panel" data-label="BREEDING ADVISOR (ENGENHARIA REVERSA)">
-        <p style="font-size:18px; color:var(--text); line-height:1.5;">O <strong style="color:var(--cyan);">Smart Advisor</strong> lê todos os atributos do seu <strong>Pai 1</strong> atual preenchido na Calculadora e testa instantaneamente <strong style="color:var(--gold);">+1.400 combinações</strong> de Monstros para descobrir quem é o PAI 2 perfeito, exigindo o menor esforço de treino de atributos possível para alinhar às tabelas.</p>
-        
-        <div id="adv-parent1-summary" style="margin: 16px 0; background:var(--bg); border:1px solid #ffffff10; padding:12px; border-radius:4px; min-height:80px; display:flex; flex-direction:column; justify-content:center;">
-            <div style="color:var(--dim); font-size:16px;">Selecione o Pai 1 e clique no botão abaixo.</div>
-        </div>
-        
-        <button class="btn btn-primary" onclick="runAdvisor()">🧠 MAPEAR OS 5 MELHORES PARCEIROS</button>
-    </div>
-
-    <div id="adv-results"></div>
-</main>
-
-<main id="tab-target" class="tab-content">
-    <div class="panel" data-label="TARGET BREEDER (ALVO DE FILHOTE)">
-        <p style="font-size:18px; color:var(--text); line-height:1.5;">O <strong style="color:var(--magenta);">Target Breeder</strong> permite que você escolha qual monstro você quer que nasça e quais os Status aproximados que deseja para ele. O algoritmo fará a engenharia reversa e encontrará os <strong>Pais Perfeitos</strong> com o menor Esforço de Treino exigido para que isso aconteça.</p>
-        
-        <div style="margin-top:20px; padding:16px; background:var(--bg2); border:1px solid var(--border); border-radius:4px;">
-            <label style="color:var(--cyan); margin-bottom:10px; display:block; margin-top:0;">1. Escolha a Raça do Filhote Desejado</label>
-            <div class="breed-row">
+        <div class="guide-steps">
+            <div class="guide-step">
+                <span class="step-num">1</span>
                 <div>
-                    <label>Raça Principal</label>
-                    <select id="tgt-main">
-                        <option value="">— selecionar —</option>
-                    </select>
-                </div>
-                <div>
-                    <label>Sub-Raça</label>
-                    <select id="tgt-sub">
-                        <option value="">— selecionar —</option>
-                    </select>
+                    <strong>Por que 999 em tudo falha?</strong>
+                    <p>O jogo multiplica seus stats pelos multiplicadores ocultos da raça e ordena do maior para o menor.</p>
                 </div>
             </div>
-
-            <label style="color:var(--cyan); margin-top:24px; display:block;">2. Digite os Stats aproximados que deseja que ele NASÇA tendo:</label>
-            <div class="stats-grid">
-                <div class="stat-box"><label>❤ LIFE</label><input type="number" id="tgt-life" min="0" max="999" value="150"></div>
-                <div class="stat-box"><label>💪 POWER</label><input type="number" id="tgt-pow" min="0" max="999" value="150"></div>
-                <div class="stat-box"><label>🧠 INTEL</label><input type="number" id="tgt-int" min="0" max="999" value="150"></div>
-                <div class="stat-box"><label>⚔ SKILL</label><input type="number" id="tgt-skl" min="0" max="999" value="150"></div>
-                <div class="stat-box"><label>💨 SPEED</label><input type="number" id="tgt-spd" min="0" max="999" value="150"></div>
-                <div class="stat-box"><label>🛡 DEFENSE</label><input type="number" id="tgt-def" min="0" max="999" value="150"></div>
+            <div class="guide-step">
+                <span class="step-num">2</span>
+                <div>
+                    <strong>O segredo é alinhar a Ordem</strong>
+                    <p>Quando a ordem dos dois pais bate com a ordem natural do filhote, a herança dispara (até 12/12).</p>
+                </div>
+            </div>
+            <div class="guide-step">
+                <span class="step-num">3</span>
+                <div>
+                    <strong>Use os modos acima sem medo</strong>
+                    <p>Edite os stats e veja a nota ao vivo, ou use <em>Achar Parceiro</em> para saber exatamente o que treinar.</p>
+                </div>
             </div>
         </div>
+    </section>
 
-        <button class="btn btn-primary" onclick="runTargetBreeder()">🎯 ENCONTRAR OS PAIS IDEAIS</button>
+    <!-- ABA 1: SIMULAR CRUZA -->
+    <main id="tab-calculator" class="tab-content active">
+        <div class="parents-grid">
+            <!-- PAI 1 -->
+            <section class="panel parent-panel" aria-label="Pai 1">
+                <div class="panel-head">
+                    <div class="panel-title-group">
+                        <span class="parent-tag p1">PAI 1</span>
+                        <span class="lifespan-badge" id="p1-lifespan-badge">⏳ -- sem</span>
+                    </div>
+                    <button type="button" class="btn btn-ghost btn-xs" id="p1-save-freezer" title="Salvar este monstro na Geladeira Virtual">
+                        ❄️ Salvar
+                    </button>
+                </div>
+
+                <label class="drop-zone" id="drop-zone-1">
+                    <span>📂 Importar do arquivo <code>.sav</code> (clique ou arraste)</span>
+                    <input type="file" id="save-input1" accept=".sav" hidden>
+                </label>
+
+                <div class="field-group">
+                    <label for="p1-name">Nome do Monstro <span class="opt-label">(opcional)</span></label>
+                    <input type="text" id="p1-name" placeholder="Ex: Collie" maxlength="24">
+                </div>
+
+                <div class="field-group">
+                    <label for="p1-search">Filtrar Raça <span class="hint-inline">★ Inicial · 🔒 Desbloqueável</span></label>
+                    <input type="search" id="p1-search" class="search-input" placeholder="🔍 Digite para buscar (ex: Tiger, Mocchi, Golem)...">
+                </div>
+
+                <div class="breed-row">
+                    <div class="field-group">
+                        <label for="p1-main">Raça Principal</label>
+                        <select id="p1-main"></select>
+                    </div>
+                    <div class="field-group">
+                        <label for="p1-sub">Sub-Raça</label>
+                        <select id="p1-sub"></select>
+                    </div>
+                </div>
+
+                <div class="preset-bar">
+                    <span>Preencher rápido:</span>
+                    <button type="button" class="chip-btn" data-preset-parent="1" data-preset-mode="base">↺ Base</button>
+                    <button type="button" class="chip-btn" data-preset-parent="1" data-preset-mode="mid">~350</button>
+                    <button type="button" class="chip-btn" data-preset-parent="1" data-preset-mode="high">~650</button>
+                    <button type="button" class="chip-btn" data-preset-parent="1" data-preset-mode="max">~900</button>
+                </div>
+
+                <div class="stats-grid">
+                    <div class="stat-box">
+                        <label for="p1-life">❤ Life</label>
+                        <input type="number" id="p1-life" min="0" max="999">
+                        <div class="stat-bar"><div class="stat-bar-fill c-life" id="p1-life-bar"></div></div>
+                    </div>
+                    <div class="stat-box">
+                        <label for="p1-pow">💪 Power</label>
+                        <input type="number" id="p1-pow" min="0" max="999">
+                        <div class="stat-bar"><div class="stat-bar-fill c-pow" id="p1-pow-bar"></div></div>
+                    </div>
+                    <div class="stat-box">
+                        <label for="p1-int">🧠 Intel</label>
+                        <input type="number" id="p1-int" min="0" max="999">
+                        <div class="stat-bar"><div class="stat-bar-fill c-int" id="p1-int-bar"></div></div>
+                    </div>
+                    <div class="stat-box">
+                        <label for="p1-skl">🎯 Skill</label>
+                        <input type="number" id="p1-skl" min="0" max="999">
+                        <div class="stat-bar"><div class="stat-bar-fill c-skl" id="p1-skl-bar"></div></div>
+                    </div>
+                    <div class="stat-box">
+                        <label for="p1-spd">⚡ Speed</label>
+                        <input type="number" id="p1-spd" min="0" max="999">
+                        <div class="stat-bar"><div class="stat-bar-fill c-spd" id="p1-spd-bar"></div></div>
+                    </div>
+                    <div class="stat-box">
+                        <label for="p1-def">🛡 Defense</label>
+                        <input type="number" id="p1-def" min="0" max="999">
+                        <div class="stat-bar"><div class="stat-bar-fill c-def" id="p1-def-bar"></div></div>
+                    </div>
+                </div>
+
+                <details class="genetic-accordion">
+                    <summary>
+                        <span>🧬 Ver detalhes genéticos (multiplicadores e ordem)</span>
+                        <span class="tooltip-dot" title="Mostra os multiplicadores ocultos da raça (A=2.0x até E=0.0x) e como o jogo ordena seus stats na fusão.">?</span>
+                    </summary>
+                    <div class="genetic-body" id="p1-genetic-details"></div>
+                </details>
+            </section>
+
+            <!-- PAI 2 -->
+            <section class="panel parent-panel" aria-label="Pai 2">
+                <div class="panel-head">
+                    <div class="panel-title-group">
+                        <span class="parent-tag p2">PAI 2</span>
+                        <span class="lifespan-badge" id="p2-lifespan-badge">⏳ -- sem</span>
+                    </div>
+                    <button type="button" class="btn btn-ghost btn-xs" id="p2-save-freezer" title="Salvar este monstro na Geladeira Virtual">
+                        ❄️ Salvar
+                    </button>
+                </div>
+
+                <label class="drop-zone" id="drop-zone-2">
+                    <span>📂 Importar do arquivo <code>.sav</code> (clique ou arraste)</span>
+                    <input type="file" id="save-input2" accept=".sav" hidden>
+                </label>
+
+                <div class="field-group">
+                    <label for="p2-name">Nome do Monstro <span class="opt-label">(opcional)</span></label>
+                    <input type="text" id="p2-name" placeholder="Ex: Marigold" maxlength="24">
+                </div>
+
+                <div class="field-group">
+                    <label for="p2-search">Filtrar Raça <span class="hint-inline">★ Inicial · 🔒 Desbloqueável</span></label>
+                    <input type="search" id="p2-search" class="search-input" placeholder="🔍 Digite para buscar (ex: Zuum, Suezo, Pixie)...">
+                </div>
+
+                <div class="breed-row">
+                    <div class="field-group">
+                        <label for="p2-main">Raça Principal</label>
+                        <select id="p2-main"></select>
+                    </div>
+                    <div class="field-group">
+                        <label for="p2-sub">Sub-Raça</label>
+                        <select id="p2-sub"></select>
+                    </div>
+                </div>
+
+                <div class="preset-bar">
+                    <span>Preencher rápido:</span>
+                    <button type="button" class="chip-btn" data-preset-parent="2" data-preset-mode="base">↺ Base</button>
+                    <button type="button" class="chip-btn" data-preset-parent="2" data-preset-mode="mid">~350</button>
+                    <button type="button" class="chip-btn" data-preset-parent="2" data-preset-mode="high">~650</button>
+                    <button type="button" class="chip-btn" data-preset-parent="2" data-preset-mode="max">~900</button>
+                </div>
+
+                <div class="stats-grid">
+                    <div class="stat-box">
+                        <label for="p2-life">❤ Life</label>
+                        <input type="number" id="p2-life" min="0" max="999">
+                        <div class="stat-bar"><div class="stat-bar-fill c-life" id="p2-life-bar"></div></div>
+                    </div>
+                    <div class="stat-box">
+                        <label for="p2-pow">💪 Power</label>
+                        <input type="number" id="p2-pow" min="0" max="999">
+                        <div class="stat-bar"><div class="stat-bar-fill c-pow" id="p2-pow-bar"></div></div>
+                    </div>
+                    <div class="stat-box">
+                        <label for="p2-int">🧠 Intel</label>
+                        <input type="number" id="p2-int" min="0" max="999">
+                        <div class="stat-bar"><div class="stat-bar-fill c-int" id="p2-int-bar"></div></div>
+                    </div>
+                    <div class="stat-box">
+                        <label for="p2-skl">🎯 Skill</label>
+                        <input type="number" id="p2-skl" min="0" max="999">
+                        <div class="stat-bar"><div class="stat-bar-fill c-skl" id="p2-skl-bar"></div></div>
+                    </div>
+                    <div class="stat-box">
+                        <label for="p2-spd">⚡ Speed</label>
+                        <input type="number" id="p2-spd" min="0" max="999">
+                        <div class="stat-bar"><div class="stat-bar-fill c-spd" id="p2-spd-bar"></div></div>
+                    </div>
+                    <div class="stat-box">
+                        <label for="p2-def">🛡 Defense</label>
+                        <input type="number" id="p2-def" min="0" max="999">
+                        <div class="stat-bar"><div class="stat-bar-fill c-def" id="p2-def-bar"></div></div>
+                    </div>
+                </div>
+
+                <details class="genetic-accordion">
+                    <summary>
+                        <span>🧬 Ver detalhes genéticos (multiplicadores e ordem)</span>
+                        <span class="tooltip-dot" title="Mostra os multiplicadores ocultos da raça (A=2.0x até E=0.0x) e como o jogo ordena seus stats na fusão.">?</span>
+                    </summary>
+                    <div class="genetic-body" id="p2-genetic-details"></div>
+                </details>
+            </section>
+        </div>
+
+        <!-- ITENS + PÊSSEGOS + PRÉVIA AO VIVO -->
+        <section class="panel combo-toolbar">
+            <div class="additives-row">
+                <div class="field-group additive-select-wrap">
+                    <label for="secret-seasoning">
+                        🪄 Item usado na fusão <span class="tooltip-dot" title="Secret Seasonings garantem raças raras; Disc Chips dão bônus direto no nascimento.">?</span>
+                    </label>
+                    <select id="secret-seasoning"></select>
+                </div>
+
+                <div class="peaches-wrap">
+                    <span class="peaches-label">🍑 Projeção de Pêssegos (pós-nascimento)</span>
+                    <div class="peaches-checks">
+                        <label class="check-pill">
+                            <input type="checkbox" id="opt-golden-peach">
+                            <span>Golden Peach (+50 sem)</span>
+                        </label>
+                        <label class="check-pill">
+                            <input type="checkbox" id="opt-silver-peach">
+                            <span>Silver Peach (+25 sem)</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="live-preview-box" id="live-preview"></div>
+
+            <div class="actions-bar">
+                <button type="button" class="btn btn-primary btn-lg" id="btn-combine">
+                    ⚗️ Calcular Análise Completa
+                </button>
+                <div class="secondary-actions">
+                    <button type="button" class="btn btn-ghost" id="btn-swap-parents" title="Trocar Pai 1 com Pai 2">
+                        ⇄ Inverter Pais
+                    </button>
+                    <button type="button" class="btn btn-accent-ghost" id="btn-optimize-p2" title="Calcula o mínimo que o Pai 2 atual precisa treinar para bater com o Pai 1">
+                        ✨ Otimizar Pai 2
+                    </button>
+                    <button type="button" class="btn btn-ghost" id="btn-share-combo" title="Gerar link compartilhável desta cruza">
+                        🔗 Copiar Link
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- RESULTADOS COMPLETOS -->
+        <section class="panel results-panel" id="results" aria-live="polite">
+            <div id="results-inner"></div>
+        </section>
+    </main>
+
+    <!-- ABA 2: ACHAR PARCEIRO (ADVISOR) -->
+    <main id="tab-advisor" class="tab-content">
+        <section class="panel">
+            <div class="section-heading">
+                <div>
+                    <h2>🧭 Achar Parceiro Ideal (Breeding Advisor)</h2>
+                    <p class="panel-lead">Analisamos o seu <strong>Pai 1</strong> e buscamos as combinações que exigem o <strong>menor treino possível</strong> no Pai 2 para atingir compatibilidade máxima.</p>
+                </div>
+            </div>
+
+            <div id="adv-parent1-summary" class="adv-summary-box"></div>
+
+            <div class="tool-controls-row">
+                <label class="switch-pill">
+                    <input type="checkbox" class="starter-only-toggle">
+                    <span>🌱 Apenas raças iniciais (modo iniciante)</span>
+                </label>
+                <button type="button" class="btn btn-primary" id="btn-run-advisor">
+                    🧭 Buscar Melhores Parceiros
+                </button>
+            </div>
+        </section>
+
+        <div id="adv-results"></div>
+    </main>
+
+    <!-- ABA 3: PLANEJAR FILHOTE (TARGET BREEDER) -->
+    <main id="tab-target" class="tab-content">
+        <section class="panel">
+            <div class="section-heading">
+                <div>
+                    <h2>🎯 Planejar Filhote (Target Breeder)</h2>
+                    <p class="panel-lead">Escolha qual monstro você quer criar e os status aproximados de nascimento. Calculamos os <strong>dois pais ideais</strong> com score 100% validado.</p>
+                </div>
+            </div>
+
+            <div class="target-form-box">
+                <div class="field-group">
+                    <label for="tgt-search">1. Escolha a raça do filhote desejado</label>
+                    <input type="search" id="tgt-search" class="search-input" placeholder="🔍 Filtrar raça desejada...">
+                </div>
+
+                <div class="breed-row">
+                    <div class="field-group">
+                        <label for="tgt-main">Raça Principal</label>
+                        <select id="tgt-main"></select>
+                    </div>
+                    <div class="field-group">
+                        <label for="tgt-sub">Sub-Raça</label>
+                        <select id="tgt-sub"></select>
+                    </div>
+                </div>
+
+                <div class="preset-bar" style="margin-top:16px;">
+                    <span>2. Perfil de meta (ou edite abaixo):</span>
+                    <button type="button" class="chip-btn" data-target-preset="starter">🌱 Iniciante</button>
+                    <button type="button" class="chip-btn active" data-target-preset="balanced">⚖️ Equilibrado</button>
+                    <button type="button" class="chip-btn" data-target-preset="competitive">🏆 Competitivo</button>
+                </div>
+
+                <div class="stats-grid" style="margin-top:12px;">
+                    <div class="stat-box"><label for="tgt-life">❤ Life</label><input type="number" id="tgt-life" min="1" max="999" value="180"></div>
+                    <div class="stat-box"><label for="tgt-pow">💪 Power</label><input type="number" id="tgt-pow" min="1" max="999" value="180"></div>
+                    <div class="stat-box"><label for="tgt-int">🧠 Intel</label><input type="number" id="tgt-int" min="1" max="999" value="180"></div>
+                    <div class="stat-box"><label for="tgt-skl">🎯 Skill</label><input type="number" id="tgt-skl" min="1" max="999" value="220"></div>
+                    <div class="stat-box"><label for="tgt-spd">⚡ Speed</label><input type="number" id="tgt-spd" min="1" max="999" value="220"></div>
+                    <div class="stat-box"><label for="tgt-def">🛡 Defense</label><input type="number" id="tgt-def" min="1" max="999" value="160"></div>
+                </div>
+            </div>
+
+            <div class="tool-controls-row">
+                <label class="switch-pill">
+                    <input type="checkbox" class="starter-only-toggle">
+                    <span>🌱 Apenas raças iniciais (modo iniciante)</span>
+                </label>
+                <button type="button" class="btn btn-primary" id="btn-run-target">
+                    🎯 Encontrar Pais Ideais
+                </button>
+            </div>
+        </section>
+
+        <div id="tgt-results"></div>
+    </main>
+</div>
+
+<!-- MODAL: GELADEIRA VIRTUAL -->
+<div class="modal-backdrop" id="freezer-modal" role="dialog" aria-modal="true" aria-labelledby="freezer-modal-title">
+    <div class="modal-card">
+        <div class="modal-head">
+            <div>
+                <h3 id="freezer-modal-title">❄️ Minha Geladeira Virtual</h3>
+                <p>Salve seus monstros localmente no navegador e carregue como Pai 1 ou Pai 2 com um clique.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-close-modal="freezer-modal">✕</button>
+        </div>
+
+        <div class="modal-toolbar">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-export-freezer">📤 Exportar JSON</button>
+            <label class="btn btn-ghost btn-sm" style="cursor:pointer;">
+                📥 Importar JSON
+                <input type="file" id="freezer-import-input" accept=".json,application/json" hidden>
+            </label>
+        </div>
+
+        <div class="modal-list" id="freezer-list"></div>
     </div>
+</div>
 
-    <div id="tgt-results"></div>
-</main>
+<!-- MODAL: SELEÇÃO DE MONSTRO DO .SAV -->
+<div class="modal-backdrop" id="sav-modal" role="dialog" aria-modal="true" aria-labelledby="sav-modal-title">
+    <div class="modal-card">
+        <div class="modal-head">
+            <div>
+                <h3 id="sav-modal-title">📂 Monstros encontrados no Save</h3>
+                <p>Selecione qual monstro deseja carregar do seu arquivo <code>.sav</code>.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-close-modal="sav-modal">✕</button>
+        </div>
+        <div class="modal-list" id="sav-monster-list"></div>
+    </div>
+</div>
 
-<!-- Inclusão dos dados e motor de cálculos -->
-<script src="js/data.js?v=13"></script>
-<script src="js/save_parser.js?v=13"></script>
-<script src="js/breeding.js?v=13"></script>
-<script src="js/advisor.js?v=13"></script>
-<script src="js/target.js?v=13"></script>
-
+<!-- Scripts clássicos em ordem (compatível com file:// e servidores estáticos) -->
+<script src="js/data.js?v=20"></script>
+<script src="js/breeding.js?v=20"></script>
+<script src="js/advisor.js?v=20"></script>
+<script src="js/target.js?v=20"></script>
+<script src="js/save_parser.js?v=20"></script>
+<script src="js/storage.js?v=20"></script>
+<script src="js/ui.js?v=20"></script>
 </body>
 </html>
