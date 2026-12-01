@@ -1,7 +1,10 @@
-// target.js — Planejador Reverso de Filhote (Target Breeder) Otimizado e Revalidado
+// target.js — Planejador Reverso de Filhote (Target Breeder) fiel às 334 combinações válidas
 (function (root) {
     'use strict';
 
+    const varRef = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+        ? require('./variations_data.js')
+        : root;
     const dataRef = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
         ? require('./data.js')
         : root;
@@ -12,21 +15,25 @@
         ? require('./advisor.js')
         : root;
 
+    const { VARIATIONS, hasValidCombo, isRareSubKey } = varRef;
     const { GAIN_TO_MULT, MONSTER_DATA, BREED_LIST, STARTER_BREEDS } = dataRef;
     const {
         get_breed,
         get_combined_gains,
         get_combined_baseline,
         get_baseline_order,
-        calc_all_combos,
-        calc_lifespan
+        calc_all_combos
     } = breedRef;
     const { computeMinimalStatsForOrder } = advRef;
 
-    /**
-     * Sobe stats para atingir os requisitos do filhote desejado preservando ao máximo
-     * a ordem ajustada de baixo para cima (evitando quebrar o Dadge Score).
-     */
+    function resolveAllowedPool(options) {
+        if (Array.isArray(options?.allowedBreeds) && options.allowedBreeds.length > 0) {
+            const valid = options.allowedBreeds.filter(b => Boolean(MONSTER_DATA[b]));
+            if (valid.length > 0) return valid;
+        }
+        return options?.starterOnly ? STARTER_BREEDS : BREED_LIST;
+    }
+
     function scaleParentPreservingOrder(main, sub, baseOrderedStats, targetStatsForParent, targetOrderIdx) {
         const gains = get_combined_gains(main, sub);
         const baseline = get_combined_baseline(main, sub);
@@ -37,7 +44,6 @@
             stats[i] = Math.max(baseline[i], Math.min(999, Math.max(stats[i], targetStatsForParent[i])));
         }
 
-        // Passo corretivo de baixo para cima: mantém hierarquia sem quebrar a ordem
         let maxLowerAdj = 0;
         for (let pos = 5; pos >= 0; pos--) {
             const idx = targetOrderIdx[pos];
@@ -63,11 +69,14 @@
 
     /**
      * Encontra pares ideais (Pai 1 x Pai 2) para gerar tgtMain/tgtSub perto de tStats.
-     * Complexidade reduzida de 3,4M para ~2.000 avaliações (< 20ms) com revalidação exata.
+     * Variações ??? não nascem de combinação — retorna [] imediatamente se tgtSub for raro.
      */
     function findIdealParents(tgtMain, tgtSub, tStats, options = {}) {
         if (!get_breed(tgtMain)) return [];
-        const effTgtSub = get_breed(tgtSub) ? tgtSub : tgtMain;
+        const effTgtSub = tgtSub || tgtMain;
+        if (isRareSubKey && isRareSubKey(effTgtSub)) return [];
+        if (hasValidCombo && !hasValidCombo(tgtMain, effTgtSub)) return [];
+
         const starterOnly = Boolean(options.starterOnly);
         const limit = options.limit || 5;
 
@@ -79,43 +88,50 @@
         const childOrderIdx = bl.order_idx;
         const childBase = bl.baseline;
 
-        // Se o alvo exige uma raça desbloqueável mas starterOnly está ativo,
-        // ainda permitimos as raças do alvo nos slots obrigatórios e filtramos o restante pelas iniciais.
-        const pool = starterOnly ? STARTER_BREEDS : BREED_LIST;
-        const extendedPoolSet = new Set(pool);
-        if (!starterOnly || MONSTER_DATA[tgtMain].starter) extendedPoolSet.add(tgtMain);
-        if (!starterOnly || MONSTER_DATA[effTgtSub].starter) extendedPoolSet.add(effTgtSub);
+        const pool = resolveAllowedPool(options);
+        const poolSet = new Set(pool);
+        const evalPoolSet = new Set([...pool, tgtMain, effTgtSub]);
 
-        // Pré-calcula candidatos que contêm pelo menos uma parte do alvo, mais top gerais
         const relevantCandidates = [];
         const generalCandidates = [];
 
-        const evalPool = Array.from(new Set([...pool, tgtMain, effTgtSub]));
-
-        for (let i = 0; i < evalPool.length; i++) {
-            const m = evalPool[i];
-            if (starterOnly && !MONSTER_DATA[m].starter && m !== tgtMain && m !== effTgtSub) continue;
-
-            for (let j = 0; j < evalPool.length; j++) {
-                const s = evalPool[j];
-                if (starterOnly && !MONSTER_DATA[s].starter && s !== tgtMain && s !== effTgtSub) continue;
-
-                const minInfo = computeMinimalStatsForOrder(m, s, childOrderIdx);
-                if (minInfo.matches < 4) continue;
-
-                const cand = {
-                    main: m,
-                    sub: s,
-                    isStarterPair: Boolean(MONSTER_DATA[m].starter && MONSTER_DATA[s].starter),
-                    minInfo
-                };
-
-                const touchesTarget = (m === tgtMain || s === tgtMain || m === effTgtSub || s === effTgtSub);
-                if (touchesTarget) {
-                    relevantCandidates.push(cand);
-                } else if (!starterOnly || cand.isStarterPair) {
-                    generalCandidates.push(cand);
+        const pairCandidates = [];
+        if (Array.isArray(VARIATIONS) && VARIATIONS.length > 0) {
+            for (let i = 0; i < VARIATIONS.length; i++) {
+                const v = VARIATIONS[i];
+                if (v.isRare) continue;
+                if (evalPoolSet.has(v.main) && evalPoolSet.has(v.sub)) {
+                    pairCandidates.push([v.main, v.sub]);
                 }
+            }
+        } else {
+            const evalArr = Array.from(evalPoolSet);
+            for (let i = 0; i < evalArr.length; i++) {
+                for (let j = 0; j < evalArr.length; j++) {
+                    pairCandidates.push([evalArr[i], evalArr[j]]);
+                }
+            }
+        }
+
+        for (let i = 0; i < pairCandidates.length; i++) {
+            const [m, s] = pairCandidates[i];
+            const minInfo = computeMinimalStatsForOrder(m, s, childOrderIdx);
+            if (minInfo.matches < 4) continue;
+
+            const inPool = poolSet.has(m) && poolSet.has(s);
+            const cand = {
+                main: m,
+                sub: s,
+                isStarterPair: Boolean(MONSTER_DATA[m].starter && MONSTER_DATA[s].starter),
+                inPool,
+                minInfo
+            };
+
+            const touchesTarget = (m === tgtMain || s === tgtMain || m === effTgtSub || s === effTgtSub);
+            if (touchesTarget) {
+                relevantCandidates.push(cand);
+            } else if (inPool) {
+                generalCandidates.push(cand);
             }
         }
 
@@ -139,7 +155,6 @@
             for (let j = 0; j < allPool.length; j++) {
                 const c2 = allPool[j];
 
-                // Verifica se c1 x c2 realmente pode gerar tgtMain / effTgtSub
                 const p1Slots = [c1.main, c1.sub];
                 const p2Slots = [c2.main, c2.sub];
                 const canMakeChild =
@@ -148,9 +163,11 @@
 
                 if (!canMakeChild) continue;
 
-                // Se starterOnly ativo e alvo também for starter, exigir ambos starter
                 if (starterOnly && MONSTER_DATA[tgtMain].starter && MONSTER_DATA[effTgtSub].starter) {
                     if (!c1.isStarterPair || !c2.isStarterPair) continue;
+                }
+                if (Array.isArray(options?.allowedBreeds) && poolSet.has(tgtMain) && poolSet.has(effTgtSub)) {
+                    if (!c1.inPool || !c2.inPool) continue;
                 }
 
                 const sigA = `${c1.main}|${c1.sub}|${c2.main}|${c2.sub}`;
@@ -187,12 +204,10 @@
                 const p1Final = scaleParentPreservingOrder(c1.main, c1.sub, c1.minInfo.stats, p1Req, childOrderIdx);
                 const p2Final = scaleParentPreservingOrder(c2.main, c2.sub, c2.minInfo.stats, p2Req, childOrderIdx);
 
-                // Revalidação REAL usando o mesmo motor da Calculadora
                 const sim = calc_all_combos(c1.main, c1.sub, p1Final, c2.main, c2.sub, p2Final);
                 const childMatch = sim.children.find(ch => ch.main === tgtMain && ch.sub === effTgtSub);
                 if (!childMatch) continue;
 
-                // Distância em relação à meta do usuário
                 let deficit = 0;
                 for (let k = 0; k < 6; k++) {
                     if (childMatch.predicted_stats[k] < cleanTarget[k]) {
@@ -239,7 +254,6 @@
             }
         }
 
-        // Prioriza: 1) Cumprir a meta (menor déficit), 2) Maior Dadge Score real, 3) Menor treino adicional
         evaluatedPairs.sort((a, b) => {
             const aOk = a.deficit <= 30 ? 0 : 1;
             const bOk = b.deficit <= 30 ? 0 : 1;
@@ -252,9 +266,6 @@
         return evaluatedPairs.slice(0, limit);
     }
 
-    /**
-     * Gera metas realistas para o Target Breeder respeitando os pontos fortes da raça.
-     */
     function generateTargetPreset(tgtMain, tgtSub, profile = 'balanced') {
         const bl = get_baseline_order(tgtMain, tgtSub || tgtMain);
         const mult = profile === 'starter' ? 1.15 : profile === 'competitive' ? 2.1 : 1.55;

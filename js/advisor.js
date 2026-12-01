@@ -1,7 +1,10 @@
-// advisor.js — Motor de Matchmaking (Advisor) & Otimizador de Pai 2
+// advisor.js — Motor de Matchmaking (Advisor) & Otimizador de Pai 2 (Fiel às 334 combinações válidas)
 (function (root) {
     'use strict';
 
+    const varRef = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+        ? require('./variations_data.js')
+        : root;
     const dataRef = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
         ? require('./data.js')
         : root;
@@ -9,6 +12,7 @@
         ? require('./breeding.js')
         : root;
 
+    const { VARIATIONS, hasValidCombo, isRareSubKey } = varRef;
     const { GAIN_TO_MULT, MONSTER_DATA, BREED_LIST, STARTER_BREEDS } = dataRef;
     const {
         get_breed,
@@ -18,8 +22,17 @@
         calc_adjusted,
         get_baseline_order,
         count_matches,
-        breed_child_name
+        breed_child_name,
+        normalizeParentSub
     } = breedRef;
+
+    function resolveAllowedPool(options) {
+        if (Array.isArray(options?.allowedBreeds) && options.allowedBreeds.length > 0) {
+            const valid = options.allowedBreeds.filter(b => Boolean(MONSTER_DATA[b]));
+            if (valid.length > 0) return valid;
+        }
+        return options?.starterOnly ? STARTER_BREEDS : BREED_LIST;
+    }
 
     /**
      * Calcula os status mínimos que um monstro (main/sub) precisa ter
@@ -34,7 +47,6 @@
 
         let maxLowerAdj = 0;
 
-        // Varre da pior posição (5) para a melhor (0) garantindo crescimento estrito
         for (let pos = 5; pos >= 0; pos--) {
             const idx = targetOrderIdx[pos];
             const floorVal = minStatsOverride
@@ -42,7 +54,6 @@
                 : baseline[idx];
 
             if (mults[idx] === 0) {
-                // Ganho E (x0.0): valor ajustado é sempre 0, nunca gaste treino à toa
                 stats[idx] = floorVal;
                 continue;
             }
@@ -89,87 +100,106 @@
      * Encontra os melhores parceiros (Pai 2) para um Pai 1 informado.
      */
     function findBestPartners(p1, options = {}) {
-        const starterOnly = Boolean(options.starterOnly);
         const limit = options.limit || 6;
 
         if (!p1 || !get_breed(p1.main)) return [];
-        const p1Sub = get_breed(p1.sub) ? p1.sub : p1.main;
+        const p1Sub = normalizeParentSub(p1.main, p1.sub);
+        const p1IsRare = isRareSubKey && isRareSubKey(p1Sub);
         const p1Stats = (p1.stats || [0,0,0,0,0,0]).map(v => Math.max(0, Math.min(999, Math.floor(Number(v) || 0))));
         const p1Calc = calc_adjusted(p1.main, p1Sub, p1Stats);
 
-        const pool = starterOnly ? STARTER_BREEDS : BREED_LIST;
+        const pool = resolveAllowedPool(options);
+        const poolSet = new Set(pool);
         const bestByPartner = new Map();
 
-        for (let i = 0; i < pool.length; i++) {
-            const p2Main = pool[i];
-            for (let j = 0; j < pool.length; j++) {
-                const p2Sub = pool[j];
+        const p1Slots = p1IsRare ? [p1.main] : (p1Sub === p1.main ? [p1.main] : [p1.main, p1Sub]);
 
-                const childCombos = new Set();
-                const p1Slots = [p1.main, p1Sub];
-                const p2Slots = [p2Main, p2Sub];
-                const allSlots = [p1.main, p1Sub, p2Main, p2Sub];
-
-                p1Slots.forEach(b1 => allSlots.forEach(b2 => childCombos.add(`${b1}|${b2}`)));
-                p2Slots.forEach(b1 => allSlots.forEach(b2 => childCombos.add(`${b1}|${b2}`)));
-
-                childCombos.forEach(combo => {
-                    const [cm, cs] = combo.split('|');
-                    const bl = get_baseline_order(cm, cs);
-
-                    const m1 = count_matches(p1Calc.order_abbr, bl.order_abbr);
-                    if (m1 < 4) return;
-
-                    const minP2 = computeMinimalStatsForOrder(p2Main, p2Sub, bl.order_idx);
-                    const m2 = minP2.matches;
-                    const total_matches = m1 + m2;
-                    if (total_matches < 10) return;
-
-                    const factor = (total_matches / 24) + 0.10 + (total_matches === 12 ? 0.04 : 0.02);
-                    const predicted_stats = [];
-                    let predTotal = 0;
-                    for (let k = 0; k < 6; k++) {
-                        const inherited = Math.floor(((p1Stats[k] + minP2.stats[k]) / 2) * factor);
-                        const val = Math.min(999, Math.max(1, bl.baseline[k] + inherited));
-                        predicted_stats.push(val);
-                        predTotal += val;
-                    }
-
-                    const lifespan = calc_lifespan(cm, cs);
-                    const partnerKey = `${p2Main}|${p2Sub}`;
-
-                    const candidate = {
-                        p2Main,
-                        p2Sub,
-                        p2Starter: Boolean(MONSTER_DATA[p2Main].starter && MONSTER_DATA[p2Sub].starter),
-                        p2Stats: minP2.stats,
-                        p2Baseline: minP2.baseline,
-                        p2Effort: minP2.effort,
-                        p2TotalStats: minP2.totalStats,
-                        p2ActualOrder: minP2.order_abbr,
-                        childMain: cm,
-                        childSub: cs,
-                        childName: breed_child_name(cm, cs),
-                        childOrder: bl.order_abbr,
-                        childLifespan: lifespan,
-                        m1,
-                        m2,
-                        total_matches,
-                        predicted_stats,
-                        predTotal
-                    };
-
-                    const existing = bestByPartner.get(partnerKey);
-                    if (
-                        !existing ||
-                        candidate.total_matches > existing.total_matches ||
-                        (candidate.total_matches === existing.total_matches && candidate.p2Effort < existing.p2Effort) ||
-                        (candidate.total_matches === existing.total_matches && candidate.p2Effort === existing.p2Effort && candidate.predTotal > existing.predTotal)
-                    ) {
-                        bestByPartner.set(partnerKey, candidate);
-                    }
-                });
+        const partnerPairs = [];
+        if (Array.isArray(VARIATIONS) && VARIATIONS.length > 0) {
+            for (let i = 0; i < VARIATIONS.length; i++) {
+                const v = VARIATIONS[i];
+                if (v.isRare) continue;
+                if (poolSet.has(v.main) && poolSet.has(v.sub)) {
+                    partnerPairs.push([v.main, v.sub]);
+                }
             }
+        } else {
+            for (let i = 0; i < pool.length; i++) {
+                for (let j = 0; j < pool.length; j++) {
+                    partnerPairs.push([pool[i], pool[j]]);
+                }
+            }
+        }
+
+        for (let idx = 0; idx < partnerPairs.length; idx++) {
+            const [p2Main, p2Sub] = partnerPairs[idx];
+            const childCombos = new Set();
+            const p2Slots = p2Main === p2Sub ? [p2Main] : [p2Main, p2Sub];
+            const allSlots = Array.from(new Set([...p1Slots, ...p2Slots]));
+
+            p1Slots.forEach(b1 => allSlots.forEach(b2 => {
+                if (!hasValidCombo || hasValidCombo(b1, b2)) childCombos.add(`${b1}|${b2}`);
+            }));
+            p2Slots.forEach(b1 => allSlots.forEach(b2 => {
+                if (!hasValidCombo || hasValidCombo(b1, b2)) childCombos.add(`${b1}|${b2}`);
+            }));
+
+            childCombos.forEach(combo => {
+                const [cm, cs] = combo.split('|');
+                const bl = get_baseline_order(cm, cs);
+
+                const m1 = count_matches(p1Calc.order_abbr, bl.order_abbr);
+                if (m1 < 4) return;
+
+                const minP2 = computeMinimalStatsForOrder(p2Main, p2Sub, bl.order_idx);
+                const m2 = minP2.matches;
+                const total_matches = m1 + m2;
+                if (total_matches < 10) return;
+
+                const factor = (total_matches / 24) + 0.10 + (total_matches === 12 ? 0.04 : 0.02);
+                const predicted_stats = [];
+                let predTotal = 0;
+                for (let k = 0; k < 6; k++) {
+                    const inherited = Math.floor(((p1Stats[k] + minP2.stats[k]) / 2) * factor);
+                    const val = Math.min(999, Math.max(1, bl.baseline[k] + inherited));
+                    predicted_stats.push(val);
+                    predTotal += val;
+                }
+
+                const lifespan = calc_lifespan(cm, cs);
+                const partnerKey = `${p2Main}|${p2Sub}`;
+
+                const candidate = {
+                    p2Main,
+                    p2Sub,
+                    p2Starter: Boolean(MONSTER_DATA[p2Main].starter && MONSTER_DATA[p2Sub].starter),
+                    p2Stats: minP2.stats,
+                    p2Baseline: minP2.baseline,
+                    p2Effort: minP2.effort,
+                    p2TotalStats: minP2.totalStats,
+                    p2ActualOrder: minP2.order_abbr,
+                    childMain: cm,
+                    childSub: cs,
+                    childName: breed_child_name(cm, cs),
+                    childOrder: bl.order_abbr,
+                    childLifespan: lifespan,
+                    m1,
+                    m2,
+                    total_matches,
+                    predicted_stats,
+                    predTotal
+                };
+
+                const existing = bestByPartner.get(partnerKey);
+                if (
+                    !existing ||
+                    candidate.total_matches > existing.total_matches ||
+                    (candidate.total_matches === existing.total_matches && candidate.p2Effort < existing.p2Effort) ||
+                    (candidate.total_matches === existing.total_matches && candidate.p2Effort === existing.p2Effort && candidate.predTotal > existing.predTotal)
+                ) {
+                    bestByPartner.set(partnerKey, candidate);
+                }
+            });
         }
 
         const results = Array.from(bestByPartner.values());
@@ -187,8 +217,8 @@
      */
     function optimizeParent2ForChild(p1, p2Main, p2Sub, targetChildMain, targetChildSub) {
         if (!p1 || !get_breed(p1.main) || !get_breed(p2Main)) return null;
-        const p1Sub = get_breed(p1.sub) ? p1.sub : p1.main;
-        const p2EffSub = get_breed(p2Sub) ? p2Sub : p2Main;
+        const p1Sub = normalizeParentSub(p1.main, p1.sub);
+        const p2EffSub = normalizeParentSub(p2Main, p2Sub);
         const p1Stats = (p1.stats || [0,0,0,0,0,0]).map(v => Math.max(0, Math.min(999, Math.floor(Number(v) || 0))));
         const p1Calc = calc_adjusted(p1.main, p1Sub, p1Stats);
 
@@ -196,11 +226,19 @@
         let chosenSub = targetChildSub;
 
         if (!get_breed(chosenMain)) {
-            // Escolhe automaticamente o filhote possível com melhor alinhamento pro Pai 1
+            const p1Slots = (isRareSubKey && isRareSubKey(p1Sub)) ? [p1.main] : (p1Sub === p1.main ? [p1.main] : [p1.main, p1Sub]);
+            const p2Slots = (isRareSubKey && isRareSubKey(p2EffSub)) ? [p2Main] : (p2EffSub === p2Main ? [p2Main] : [p2Main, p2EffSub]);
+            const allSlots = Array.from(new Set([...p1Slots, ...p2Slots]));
+
             const combos = new Set();
-            [p1.main, p1Sub, p2Main, p2EffSub].forEach(b1 => {
-                [p1.main, p1Sub, p2Main, p2EffSub].forEach(b2 => combos.add(`${b1}|${b2}`));
-            });
+            p1Slots.forEach(b1 => allSlots.forEach(b2 => {
+                if (!hasValidCombo || hasValidCombo(b1, b2)) combos.add(`${b1}|${b2}`);
+            }));
+            p2Slots.forEach(b1 => allSlots.forEach(b2 => {
+                if (!hasValidCombo || hasValidCombo(b1, b2)) combos.add(`${b1}|${b2}`);
+            }));
+            if (combos.size === 0) combos.add(`${p1.main}|${p1.main}`);
+
             let bestScore = -1;
             combos.forEach(c => {
                 const [cm, cs] = c.split('|');

@@ -1,7 +1,10 @@
-// explorer.js — Motor de Exploração com 1 Monstro (Cru vs Foco em Status vs Otimizado)
+// explorer.js — Motor de Exploração com 1 Monstro (Cru vs Foco em Status vs Otimizado, fiel às 334 combinações)
 (function (root) {
     'use strict';
 
+    const varRef = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+        ? require('./variations_data.js')
+        : root;
     const dataRef = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
         ? require('./data.js')
         : root;
@@ -12,6 +15,7 @@
         ? require('./advisor.js')
         : root;
 
+    const { VARIATIONS, hasValidCombo, isRareSubKey } = varRef;
     const { STAT_NAMES, STAT_ABBR, GAIN_TO_MULT, MONSTER_DATA, BREED_LIST, STARTER_BREEDS } = dataRef;
     const {
         clampStat,
@@ -20,13 +24,21 @@
         get_combined_baseline,
         get_baseline_order,
         calc_adjusted,
-        calc_lifespan,
         count_matches,
         dadge_evaluation,
         breed_child_name,
+        normalizeParentSub,
         calc_all_combos
     } = breedRef;
     const { computeMinimalStatsForOrder } = advRef;
+
+    function resolveAllowedPool(options) {
+        if (Array.isArray(options?.allowedBreeds) && options.allowedBreeds.length > 0) {
+            const valid = options.allowedBreeds.filter(b => Boolean(MONSTER_DATA[b]));
+            if (valid.length > 0) return valid;
+        }
+        return options?.starterOnly ? STARTER_BREEDS : BREED_LIST;
+    }
 
     function normalizeFocusStats(focusStats) {
         if (!Array.isArray(focusStats)) return [];
@@ -107,7 +119,6 @@
         const mults = gains.map(g => GAIN_TO_MULT[g] ?? 1.0);
         const stats = p2Base.slice();
 
-        // Maior valor ajustado entre os stats ignorados (serve de referência se precisarmos subir um focado no ranking)
         let maxIgnoredAdj = 0;
         for (let k = 0; k < 6; k++) {
             if (!focusStats.includes(k)) {
@@ -127,7 +138,6 @@
             );
             let target = practical;
 
-            // Se o stat tem ganho ativo, tenta superar os ignorados na ordem ajustada sem exagero
             if (mults[k] > 0) {
                 const neededToBeat = Math.ceil((maxIgnoredAdj + 10) / mults[k]);
                 if (neededToBeat > target && neededToBeat - p2Base[k] <= 380) {
@@ -146,7 +156,7 @@
         const gains = get_combined_gains(p2Main, p2Sub);
         const mults = gains.map(g => GAIN_TO_MULT[g] ?? 1.0);
 
-        let currentEffort = stats.reduce((acc, v, idx) => acc + Math.max(0, v - p2Base[idx]), 0);
+        const currentEffort = stats.reduce((acc, v, idx) => acc + Math.max(0, v - p2Base[idx]), 0);
         const maxBudget = 480;
         const remaining = Math.max(0, maxBudget - currentEffort);
 
@@ -156,13 +166,11 @@
                 const k = focusStats[i];
                 const boostCap = Math.min(999, Math.max(stats[k], p2Base[k] + 240));
                 const nextVal = Math.min(boostCap, stats[k] + perFocus);
-                // Preserva se não houver risco óbvio ou se melhorar stat focado
                 if (mults[k] === 0) {
                     stats[k] = nextVal;
                 } else {
                     const posInChild = childOrderIdx.indexOf(k);
                     if (posInChild <= 1) {
-                        // Stat já é topo da ordem: pode subir livremente sem quebrar ordem
                         stats[k] = nextVal;
                     } else {
                         const upperIdx = childOrderIdx[posInChild - 1];
@@ -176,12 +184,9 @@
         return stats;
     }
 
-    /**
-     * Compara cenário Cru (0 treino) vs Melhor Plano Treinado/Focado para gerar um filhote.
-     */
     function computeFocusedPartnerPlan(p1, p2Main, p2Sub, childMain, childSub, focusStats = []) {
-        const effP1Sub = get_breed(p1.sub) ? p1.sub : p1.main;
-        const effP2Sub = get_breed(p2Sub) ? p2Sub : p2Main;
+        const effP1Sub = normalizeParentSub(p1.main, p1.sub);
+        const effP2Sub = normalizeParentSub(p2Main, p2Sub);
         const effChildMain = get_breed(childMain) ? childMain : p2Main;
         const effChildSub = get_breed(childSub) ? childSub : effChildMain;
         const cleanP1 = {
@@ -226,7 +231,6 @@
         } else {
             const candidates = [];
 
-            // Estratégia A: treinar APENAS os status focados
             const focusOnlyStats = buildFocusOnlyStats(cleanP1.stats, p2Main, effP2Sub, p2Base, focus);
             const planA = evaluatePlanStats(
                 cleanP1,
@@ -242,7 +246,6 @@
             );
             if (planA) candidates.push(planA);
 
-            // Estratégia B: alinhamento mínimo da ordem
             const minOrder = computeMinimalStatsForOrder(p2Main, effP2Sub, bl.order_idx);
             const planB = evaluatePlanStats(
                 cleanP1,
@@ -258,7 +261,6 @@
             );
             if (planB) candidates.push(planB);
 
-            // Estratégia C: híbrido leve (ordem + reforço nos focados dentro de orçamento contido)
             const hybridStats = buildHybridLightStats(cleanP1.stats, p2Main, effP2Sub, p2Base, bl.order_idx, focus);
             const planC = evaluatePlanStats(
                 cleanP1,
@@ -274,7 +276,6 @@
             );
             if (planC) candidates.push(planC);
 
-            // Seleciona o plano com maior retorno nos status focados por esforço razoável
             candidates.sort((a, b) => {
                 const effPenaltyA = Math.max(0, a.effort - 520) * 0.12;
                 const effPenaltyB = Math.max(0, b.effort - 520) * 0.12;
@@ -293,8 +294,7 @@
         };
     }
 
-    function buildBreedRecommendations(p1, p1Calc, focus, starterOnly) {
-        const pool = starterOnly ? STARTER_BREEDS : BREED_LIST;
+    function buildBreedRecommendations(p1, p1Calc, focus, pool) {
         const recs = [];
 
         for (let i = 0; i < pool.length; i++) {
@@ -302,7 +302,6 @@
             const info = MONSTER_DATA[b];
             const bl = get_baseline_order(b, b);
             const m1 = count_matches(p1Calc.order_abbr, bl.order_abbr);
-            const mRaw = count_matches(bl.order_abbr, bl.order_abbr); // 6 para raça pura vs ela mesma; medimos afinidade com ordem de p1
 
             let score = 0;
             const reasons = [];
@@ -374,7 +373,7 @@
         if (focus.length > 0 && focus.some(idx => childGains[idx] >= 5)) {
             tags.push({ id: 'grade-a', label: 'Ganho A no Alvo' });
         }
-        if (raw && raw.lifespan >= 480) {
+        if (raw && raw.lifespan >= 400) {
             tags.push({ id: 'long-life', label: 'Alta Longevidade' });
         }
         return tags;
@@ -388,28 +387,56 @@
             return { results: [], breedRecommendations: [], focusStats: [] };
         }
 
-        const p1Sub = get_breed(p1.sub) ? p1.sub : p1.main;
+        const p1Sub = normalizeParentSub(p1.main, p1.sub);
+        const p1IsRare = isRareSubKey && isRareSubKey(p1Sub);
         const p1Stats = (p1.stats || [0, 0, 0, 0, 0, 0]).map(clampStat);
         const cleanP1 = { main: p1.main, sub: p1Sub, stats: p1Stats };
         const p1Calc = calc_adjusted(p1.main, p1Sub, p1Stats);
 
         const mode = options.mode === 'raw' || options.mode === 'trained' ? options.mode : 'compare';
         const focus = normalizeFocusStats(options.focusStats);
-        const starterOnly = Boolean(options.starterOnly);
         const purePartnersOnly = options.purePartnersOnly !== undefined ? Boolean(options.purePartnersOnly) : true;
         const targetChildMain = get_breed(options.targetChildMain) ? options.targetChildMain : '';
         const sortBy = options.sortBy || 'smart';
         const limit = options.limit || 12;
 
-        const pool = starterOnly ? STARTER_BREEDS : BREED_LIST;
+        const pool = resolveAllowedPool(options);
+        const poolSet = new Set(pool);
         const candidatePairs = [];
 
         if (purePartnersOnly) {
             for (let i = 0; i < pool.length; i++) {
                 candidatePairs.push({ p2Main: pool[i], p2Sub: pool[i], preScore: 0 });
             }
+        } else if (Array.isArray(VARIATIONS) && VARIATIONS.length > 0) {
+            // Itera apenas sobre as 334 variações Main/Sub oficiais filtradas pelo pool
+            for (let i = 0; i < VARIATIONS.length; i++) {
+                const v = VARIATIONS[i];
+                if (v.isRare) continue;
+                if (!poolSet.has(v.main) || !poolSet.has(v.sub)) continue;
+
+                const blP2 = get_baseline_order(v.main, v.sub);
+                const mAffinity = count_matches(p1Calc.order_abbr, blP2.order_abbr);
+
+                let preScore = mAffinity * 20 + (v.isPure ? 8 : 0);
+                if (focus.length > 0) {
+                    for (let f = 0; f < focus.length; f++) {
+                        const idx = focus[f];
+                        preScore += v.baseline[idx] * 0.35 + v.gains[idx] * 14;
+                    }
+                } else {
+                    preScore += v.baseTotal * 0.05;
+                }
+                if (targetChildMain && (v.main === targetChildMain || v.sub === targetChildMain)) {
+                    preScore += 180;
+                }
+                candidatePairs.push({ p2Main: v.main, p2Sub: v.sub, preScore });
+            }
+            candidatePairs.sort((a, b) => b.preScore - a.preScore);
+            if (candidatePairs.length > 80) {
+                candidatePairs.length = 80;
+            }
         } else {
-            // Pré-filtro rápido dos pares híbridos para manter resposta instantânea (< 80ms)
             for (let i = 0; i < pool.length; i++) {
                 const m = pool[i];
                 for (let j = 0; j < pool.length; j++) {
@@ -441,17 +468,21 @@
         }
 
         const bestByPartner = new Map();
+        const p1Slots = p1IsRare ? [cleanP1.main] : (cleanP1.sub === cleanP1.main ? [cleanP1.main] : [cleanP1.main, cleanP1.sub]);
 
         for (let i = 0; i < candidatePairs.length; i++) {
             const { p2Main, p2Sub } = candidatePairs[i];
 
             const childCombos = new Set();
-            const p1Slots = [cleanP1.main, cleanP1.sub];
-            const p2Slots = [p2Main, p2Sub];
-            const allSlots = [cleanP1.main, cleanP1.sub, p2Main, p2Sub];
+            const p2Slots = p2Main === p2Sub ? [p2Main] : [p2Main, p2Sub];
+            const allSlots = Array.from(new Set([...p1Slots, ...p2Slots]));
 
-            p1Slots.forEach(b1 => allSlots.forEach(b2 => childCombos.add(`${b1}|${b2}`)));
-            p2Slots.forEach(b1 => allSlots.forEach(b2 => childCombos.add(`${b1}|${b2}`)));
+            p1Slots.forEach(b1 => allSlots.forEach(b2 => {
+                if (!hasValidCombo || hasValidCombo(b1, b2)) childCombos.add(`${b1}|${b2}`);
+            }));
+            p2Slots.forEach(b1 => allSlots.forEach(b2 => {
+                if (!hasValidCombo || hasValidCombo(b1, b2)) childCombos.add(`${b1}|${b2}`);
+            }));
 
             const combosArr = Array.from(childCombos);
 
@@ -499,7 +530,6 @@
                 const partnerKey = `${p2Main}|${p2Sub}`;
                 const existing = bestByPartner.get(partnerKey);
 
-                // Se targetChildMain foi filtrado ou se queremos a melhor geração por parceiro
                 if (!existing || item.smartScore > existing.smartScore) {
                     bestByPartner.set(partnerKey, item);
                 }
@@ -536,7 +566,7 @@
             return b.smartScore - a.smartScore;
         });
 
-        const breedRecommendations = buildBreedRecommendations(cleanP1, p1Calc, focus, starterOnly);
+        const breedRecommendations = buildBreedRecommendations(cleanP1, p1Calc, focus, pool);
 
         return {
             focusStats: focus,

@@ -1,10 +1,19 @@
-// breeding.js — Motor Matemático Puro de Monster Rancher 2 (sem dependência de DOM)
+// breeding.js — Motor Matemático Fiel ao MR2 DX (415 variações oficiais, sem dependência de DOM)
 (function (root) {
     'use strict';
 
+    const varRef = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+        ? require('./variations_data.js')
+        : root;
     const dataRef = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
         ? require('./data.js')
         : root;
+
+    const {
+        getVariation,
+        hasValidCombo,
+        isRareSubKey
+    } = varRef;
 
     const {
         STAT_NAMES,
@@ -26,10 +35,14 @@
     }
 
     function get_combined_gains(main, sub) {
+        const v = getVariation ? getVariation(main, sub) : null;
+        if (v && Array.isArray(v.gains)) {
+            return v.gains.slice();
+        }
         const m = get_breed(main);
         if (!m) return [3, 3, 3, 3, 3, 3];
         const s = get_breed(sub);
-        if (!s || main === sub) return m.gains.slice();
+        if (!s || main === sub || isRareSubKey(sub)) return m.gains.slice();
 
         const gains = [];
         for (let i = 0; i < 6; i++) {
@@ -40,10 +53,14 @@
     }
 
     function get_combined_baseline(main, sub) {
+        const v = getVariation ? getVariation(main, sub) : null;
+        if (v && Array.isArray(v.baseline)) {
+            return v.baseline.slice();
+        }
         const m = get_breed(main);
         if (!m) return [100, 100, 100, 100, 100, 100];
         const s = get_breed(sub);
-        if (!s || main === sub) return m.baseline.slice();
+        if (!s || main === sub || isRareSubKey(sub)) return m.baseline.slice();
 
         const base = [];
         for (let i = 0; i < 6; i++) {
@@ -53,9 +70,13 @@
     }
 
     function calc_lifespan(main, sub) {
+        const v = getVariation ? getVariation(main, sub) : null;
+        if (v && typeof v.lifespan === 'number') {
+            return v.lifespan;
+        }
         const m = get_breed(main);
         if (!m) return null;
-        const s = get_breed(sub) || m;
+        const s = isRareSubKey(sub) ? m : (get_breed(sub) || m);
         return Math.round(m.lifespan * 0.6 + s.lifespan * 0.4);
     }
 
@@ -83,7 +104,6 @@
 
         for (let i = 0; i < 6; i++) {
             const raw = clampStat(stats ? stats[i] : 0);
-            // Sem cap artificial de 999: evita empates falsos entre monstros fortes
             adjusted.push(Math.floor(raw * mults[i]));
         }
 
@@ -154,23 +174,34 @@
     }
 
     function breed_child_name(main, sub) {
+        if (!main) return '';
+        const v = getVariation ? getVariation(main, sub) : null;
+        if (v) return v.name;
         if (!sub || main === sub) return main;
         return SPECIAL_HYBRIDS[`${main}|${sub}`] || `${main} (${sub})`;
     }
 
+    function normalizeParentSub(main, sub) {
+        if (!sub || sub === main) return main;
+        if (isRareSubKey && isRareSubKey(sub)) {
+            const v = getVariation(main, sub);
+            return v ? v.subKey : main;
+        }
+        return get_breed(sub) ? sub : main;
+    }
+
     function calc_all_combos(main1, sub1, stats1, main2, sub2, stats2, options = {}) {
-        // Suporte retrocompatível caso options venha como string
         const opts = typeof options === 'string'
             ? { seasoning: options, goldenPeach: false, silverPeach: false }
             : (options || {});
 
         const m1Breed = get_breed(main1) ? main1 : 'Tiger';
-        const s1Breed = get_breed(sub1) ? sub1 : m1Breed;
+        const s1Breed = normalizeParentSub(m1Breed, sub1);
         const m2Breed = get_breed(main2) ? main2 : 'Zuum';
-        const s2Breed = get_breed(sub2) ? sub2 : m2Breed;
+        const s2Breed = normalizeParentSub(m2Breed, sub2);
 
-        const safeStats1 = (stats1 || [0,0,0,0,0,0]).map(clampStat);
-        const safeStats2 = (stats2 || [0,0,0,0,0,0]).map(clampStat);
+        const safeStats1 = (stats1 || [0, 0, 0, 0, 0, 0]).map(clampStat);
+        const safeStats2 = (stats2 || [0, 0, 0, 0, 0, 0]).map(clampStat);
 
         const p1Calc = calc_adjusted(m1Breed, s1Breed, safeStats1);
         const p2Calc = calc_adjusted(m2Breed, s2Breed, safeStats2);
@@ -195,26 +226,43 @@
         if (opts.goldenPeach) peachLife += 50;
         if (opts.silverPeach) peachLife += 25;
 
+        // Variações ??? contribuem apenas com a raça principal para os slots de herança do filhote
+        const p1IsRare = isRareSubKey && isRareSubKey(s1Breed);
+        const p2IsRare = isRareSubKey && isRareSubKey(s2Breed);
+        const p1Slots = p1IsRare ? [m1Breed] : (s1Breed === m1Breed ? [m1Breed] : [m1Breed, s1Breed]);
+        const p2Slots = p2IsRare ? [m2Breed] : (s2Breed === m2Breed ? [m2Breed] : [m2Breed, s2Breed]);
+        const allSlots = Array.from(new Set([...p1Slots, ...p2Slots]));
+
         const possibleSet = new Set();
         if (forcedCombo) {
             possibleSet.add(forcedCombo);
         } else {
-            const p1Slots = [m1Breed, s1Breed];
-            const p2Slots = [m2Breed, s2Breed];
-            const allSlots = [m1Breed, s1Breed, m2Breed, s2Breed];
-            p1Slots.forEach(b1 => allSlots.forEach(b2 => possibleSet.add(`${b1}|${b2}`)));
-            p2Slots.forEach(b1 => allSlots.forEach(b2 => possibleSet.add(`${b1}|${b2}`)));
+            p1Slots.forEach(b1 => allSlots.forEach(b2 => {
+                if (!hasValidCombo || hasValidCombo(b1, b2)) {
+                    possibleSet.add(`${b1}|${b2}`);
+                }
+            }));
+            p2Slots.forEach(b1 => allSlots.forEach(b2 => {
+                if (!hasValidCombo || hasValidCombo(b1, b2)) {
+                    possibleSet.add(`${b1}|${b2}`);
+                }
+            }));
+            if (possibleSet.size === 0) {
+                possibleSet.add(`${m1Breed}|${m1Breed}`);
+                possibleSet.add(`${m2Breed}|${m2Breed}`);
+            }
         }
 
-        const w1 = (b) => (b === m1Breed ? 3 : 0) + (b === s1Breed ? 1 : 0);
-        const w2 = (b) => (b === m2Breed ? 3 : 0) + (b === s2Breed ? 1 : 0);
+        const w1 = (b) => (b === m1Breed ? 3 : 0) + (!p1IsRare && b === s1Breed ? 1 : 0);
+        const w2 = (b) => (b === m2Breed ? 3 : 0) + (!p2IsRare && b === s2Breed ? 1 : 0);
 
         const rawResults = [];
         let totalWeight = 0;
 
         possibleSet.forEach(combo => {
             const [cm, cs] = combo.split('|');
-            const display_name = breed_child_name(cm, cs);
+            const variation = getVariation ? getVariation(cm, cs) : null;
+            const display_name = variation ? variation.name : breed_child_name(cm, cs);
             const bl = get_baseline_order(cm, cs);
 
             const m1 = count_matches(p1Calc.order_abbr, bl.order_abbr);
@@ -222,7 +270,6 @@
             const min_matches = Math.min(m1, m2);
             const total_matches = m1 + m2;
 
-            // Fator base de herança (0.10 a 0.60) + pequeno bônus de sinergia para alinhamentos altos
             const baseFactor = (total_matches / 24) + 0.10;
             const perfectBonus = (total_matches === 12) ? 0.04 : (total_matches >= 10 ? 0.02 : 0);
 
@@ -230,7 +277,6 @@
             const bonus_stats = [];
 
             for (let i = 0; i < 6; i++) {
-                // Bônus leve quando o stat individual ocupa exatamente o mesmo rank nos pais e no filhote
                 const p1Pos = p1Calc.order_idx.indexOf(i);
                 const p2Pos = p2Calc.order_idx.indexOf(i);
                 const cPos = bl.order_idx.indexOf(i);
@@ -259,6 +305,11 @@
                 main: cm,
                 sub: cs,
                 display_name,
+                variation_name: variation ? variation.name : display_name,
+                gains: variation ? variation.gains.slice() : get_combined_gains(cm, cs),
+                framesPerGut: variation ? variation.framesPerGut : (MONSTER_DATA[cm]?.framesPerGut || 12),
+                growthId: variation ? variation.growthId : (MONSTER_DATA[cm]?.growthId || 1),
+                nature: variation ? variation.nature : (MONSTER_DATA[cm]?.nature || 0),
                 baseline: bl.baseline,
                 baseline_order: bl.order_abbr,
                 baseline_order_idx: bl.order_idx,
@@ -282,7 +333,6 @@
             r.chance = forcedCombo ? 100 : Math.max(1, Math.round((r.weight / totalWeight) * 100));
         });
 
-        // Ajuste fino para a soma das chances ficar próxima de 100% mantendo ordenação
         rawResults.sort((a, b) => {
             if (b.total_matches !== a.total_matches) return b.total_matches - a.total_matches;
             if (b.predicted_total !== a.predicted_total) return b.predicted_total - a.predicted_total;
@@ -377,7 +427,7 @@
                         priority: Math.abs(currentPos - pos),
                         message: `${p.label}: ${action}`
                     });
-                    break; // 1 dica mais impactante por pai já mantém simples para iniciantes
+                    break;
                 }
             }
         });
@@ -401,6 +451,7 @@
         count_matches,
         dadge_evaluation,
         breed_child_name,
+        normalizeParentSub,
         calc_all_combos,
         generate_diagnostic
     };

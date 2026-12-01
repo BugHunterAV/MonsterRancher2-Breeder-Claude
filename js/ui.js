@@ -6,7 +6,7 @@
 
     const appState = {
         activeTab: 'calculator',
-        starterOnly: false,
+        breedPool: 'all', // 'all' | 'unlocked' | 'starter'
         guideHidden: false,
         lastResult: null,
         selectedChildIdx: 0,
@@ -15,6 +15,7 @@
         savTargetSlot: '1', // '1' | '2' | 'exp'
         pickerTargetPrefix: 'p1', // 'p1' | 'p2' | 'exp' | 'tgt'
         pickerSlot: 'main', // 'main' | 'sub'
+        pickerSelectedMain: '',
         explorer: {
             focusStats: [],
             mode: 'compare',
@@ -24,9 +25,18 @@
             lastOutput: null
         },
         dex: {
-            tier: 'all',
+            view: 'breeds', // 'breeds' | 'variations'
+            tier: 'all', // 'all' | 'starter' | 'unlock' | 'mine'
             stat: 'all',
-            search: ''
+            search: '',
+            varCat: 'all', // 'all' | 'pure' | 'hybrid' | 'rare' | 'mine'
+            varMain: '',
+            varSort: 'baseTotal',
+            varLimit: 24,
+            modalBreed: 'Tiger',
+            modalVarKey: 'Tiger|Tiger',
+            modalTab: 'variations', // 'variations' | 'unlock' | 'combos'
+            modalVarSort: 'default'
         }
     };
 
@@ -62,21 +72,44 @@
 
     function renderMonsterAvatar(main, sub, size = 'md') {
         const effMain = MONSTER_DATA[main] ? main : '';
-        const effSub = (sub && MONSTER_DATA[sub] && sub !== effMain) ? sub : '';
+        const isRare = Boolean(effMain && isRareSubKey(sub));
+        const effSub = (!isRare && sub && MONSTER_DATA[sub] && sub !== effMain) ? sub : '';
         const mainSrc = effMain ? getMonsterSpritePath(effMain) : '';
         const subSrc = effSub ? getMonsterSpritePath(effSub) : '';
-        const label = effMain ? (effSub ? `${effMain} / ${effSub}` : effMain) : 'Sem raça';
+        const variation = effMain ? getVariation(effMain, sub || effMain) : null;
+        const label = variation
+            ? `${variation.name} (${effMain} / ${variation.sub})`
+            : (effMain ? (effSub ? `${effMain} / ${effSub}` : effMain) : 'Sem raça');
 
         return `
             <span class="monster-avatar size-${size}" title="${escapeHTML(label)}">
                 ${mainSrc
                     ? `<img class="monster-avatar-img" src="${escapeHTML(mainSrc)}" alt="${escapeHTML(effMain)}" loading="lazy">`
                     : `<span class="monster-avatar-fallback">?</span>`}
-                ${subSrc
-                    ? `<span class="monster-sub-badge" title="Sub-raça: ${escapeHTML(effSub)}"><img src="${escapeHTML(subSrc)}" alt="${escapeHTML(effSub)}" loading="lazy"></span>`
-                    : ''}
+                ${isRare
+                    ? `<span class="monster-sub-badge rare-badge" title="Variação Secreta (???)">???</span>`
+                    : (subSrc
+                        ? `<span class="monster-sub-badge" title="Sub-raça: ${escapeHTML(effSub)}"><img src="${escapeHTML(subSrc)}" alt="${escapeHTML(effSub)}" loading="lazy"></span>`
+                        : '')}
             </span>
         `;
+    }
+
+    function getAllowedBreedsForPool(poolMode = appState.breedPool) {
+        if (poolMode === 'starter') return STARTER_BREEDS.slice();
+        if (poolMode === 'unlocked') return getUnlockedBreeds();
+        return BREED_LIST.slice();
+    }
+
+    function formatVariationLabel(main, sub) {
+        const v = getVariation(main, sub || main);
+        if (v) {
+            if (v.isRare) return `${v.name} (${main} / ???)`;
+            if (v.isPure) return `${v.name} (Puro)`;
+            return `${v.name} (${main} / ${v.sub})`;
+        }
+        if (!sub || sub === main) return `${main} (Puro)`;
+        return `${main} / ${sub}`;
     }
 
     function hydrateStaticIcons() {
@@ -112,7 +145,9 @@
             if (onlyStarters && !data.starter && b !== currentVal) return false;
             if (!q) return true;
             if (b === currentVal) return true;
-            return b.toLowerCase().includes(q) || data.role.toLowerCase().includes(q);
+            if (b.toLowerCase().includes(q) || data.role.toLowerCase().includes(q)) return true;
+            const vars = VARIATIONS_BY_MAIN[b] || [];
+            return vars.some(v => v.name.toLowerCase().includes(q));
         });
 
         selectEl.innerHTML = `<option value="">${escapeHTML(placeholder)}</option>`;
@@ -130,16 +165,156 @@
         }
     }
 
+    function populateSubBreedSelect(prefix, mainBreed, desiredSub = '') {
+        const subSel = $(`${prefix}-sub`);
+        if (!subSel) return;
+        const prevVal = desiredSub || subSel.value || mainBreed;
+
+        if (!MONSTER_DATA[mainBreed]) {
+            subSel.innerHTML = '<option value="">— Selecione a raça principal —</option>';
+            return;
+        }
+
+        const vars = VARIATIONS_BY_MAIN[mainBreed] || [];
+        const pureVar = vars.find(v => v.isPure);
+        const hybrids = vars.filter(v => !v.isPure && !v.isRare);
+        const rares = vars.filter(v => v.isRare);
+        const allowRares = prefix !== 'tgt';
+
+        subSel.innerHTML = '';
+
+        const pureGroup = document.createElement('optgroup');
+        pureGroup.label = 'Raça Pura';
+        const pureOpt = document.createElement('option');
+        pureOpt.value = mainBreed;
+        pureOpt.textContent = pureVar ? `${mainBreed} (Puro) — ${pureVar.name}` : `${mainBreed} (Puro)`;
+        pureGroup.appendChild(pureOpt);
+        subSel.appendChild(pureGroup);
+
+        if (hybrids.length > 0) {
+            const hybGroup = document.createElement('optgroup');
+            hybGroup.label = `Híbridos Oficiais (${hybrids.length})`;
+            hybrids.forEach(v => {
+                const opt = document.createElement('option');
+                opt.value = v.subKey;
+                opt.textContent = `${v.sub} — ${v.name}`;
+                hybGroup.appendChild(opt);
+            });
+            subSel.appendChild(hybGroup);
+        }
+
+        if (allowRares && rares.length > 0) {
+            const rareGroup = document.createElement('optgroup');
+            rareGroup.label = `Secretos Shrine ??? (${rares.length})`;
+            rares.forEach(v => {
+                const opt = document.createElement('option');
+                opt.value = v.subKey;
+                opt.textContent = `??? — ${v.name} (Shrine)`;
+                rareGroup.appendChild(opt);
+            });
+            subSel.appendChild(rareGroup);
+        }
+
+        const validValues = new Set(Array.from(subSel.options).map(o => o.value));
+        if (validValues.has(prevVal)) {
+            subSel.value = prevVal;
+        } else {
+            subSel.value = mainBreed;
+        }
+    }
+
+    function renderVarQuickHits(prefix, queryText) {
+        const box = $(`${prefix}-var-hits`);
+        if (!box) return;
+        const q = queryText.trim().toLowerCase();
+        if (q.length < 2) {
+            box.innerHTML = '';
+            return;
+        }
+
+        const allowRares = prefix !== 'tgt';
+        const matches = VARIATIONS.filter(v => {
+            if (!allowRares && v.isRare) return false;
+            return v.name.toLowerCase().includes(q) ||
+                v.main.toLowerCase().includes(q) ||
+                v.sub.toLowerCase().includes(q);
+        }).slice(0, 6);
+
+        if (!matches.length) {
+            box.innerHTML = '';
+            return;
+        }
+
+        box.innerHTML = matches.map(v => `
+            <button type="button" class="quick-var-chip ${v.isRare ? 'is-rare' : ''}" data-qmain="${escapeHTML(v.main)}" data-qsub="${escapeHTML(v.subKey)}">
+                <span>${escapeHTML(v.name)}</span>
+                <small>${escapeHTML(v.main)}/${escapeHTML(v.sub)}</small>
+            </button>
+        `).join('');
+
+        box.querySelectorAll('.quick-var-chip').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const m = btn.dataset.qmain;
+                const s = btn.dataset.qsub;
+                const v = getVariation(m, s);
+                const payload = { main: m, sub: s };
+                if (prefix !== 'tgt' && v) {
+                    payload.stats = v.baseline.slice();
+                }
+                writeMonsterForm(prefix, payload, false);
+                if (prefix === 'p1' || prefix === 'p2') {
+                    updateLivePreview();
+                } else if (prefix === 'tgt') {
+                    applyTargetPresetUI('balanced');
+                }
+                persistCurrentState();
+            });
+        });
+    }
+
     function setupBreedSearch(prefix) {
         const searchEl = $(`${prefix}-search`);
         const mainSel = $(`${prefix}-main`);
-        const subSel = $(`${prefix}-sub`);
-        if (!searchEl || !mainSel || !subSel) return;
+        if (!searchEl || !mainSel) return;
 
         searchEl.addEventListener('input', () => {
             const q = searchEl.value;
             populateBreedSelect(mainSel, q);
-            populateBreedSelect(subSel, q);
+            renderVarQuickHits(prefix, q);
+        });
+    }
+
+    function updateSeasoningHint() {
+        const hintEl = $('seasoning-hint');
+        const key = $('secret-seasoning')?.value || '';
+        if (!hintEl) return;
+
+        if (!key || !COMBINING_ITEMS[key]) {
+            hintEl.innerHTML = '';
+            return;
+        }
+
+        const item = COMBINING_ITEMS[key];
+        const guide = item.howToGet;
+        if (!guide) {
+            hintEl.innerHTML = '';
+            return;
+        }
+
+        hintEl.innerHTML = `
+            <div class="seasoning-hint-box">
+                <div>
+                    <strong>${Icons.key(12)} Onde obter ${escapeHTML(item.label)}:</strong>
+                    <span>${escapeHTML(guide.where)} — ${escapeHTML(guide.summary)}</span>
+                </div>
+                ${guide.breed ? `<button type="button" class="btn btn-ghost btn-xs" id="btn-open-item-guide" data-guide-breed="${escapeHTML(guide.breed)}">Ver guia</button>` : ''}
+            </div>
+        `;
+
+        $('btn-open-item-guide')?.addEventListener('click', () => {
+            if (guide.breed) {
+                openDexDetailModal(guide.breed, `${guide.breed}|${guide.breed}`, 'unlock');
+            }
         });
     }
 
@@ -186,13 +361,15 @@
         if (searchEl && searchEl.value) {
             searchEl.value = '';
             populateBreedSelect(mainEl, '');
-            populateBreedSelect(subEl, '');
+            renderVarQuickHits(prefix, '');
         }
 
         if (mainEl && MONSTER_DATA[data.main]) mainEl.value = data.main;
-        if (subEl) {
-            const effSub = MONSTER_DATA[data.sub] ? data.sub : data.main;
-            subEl.value = effSub || '';
+        const activeMain = mainEl?.value || data.main;
+        if (activeMain) {
+            populateSubBreedSelect(prefix, activeMain, data.sub || activeMain);
+        } else if (subEl) {
+            subEl.innerHTML = '<option value="">— Selecione a raça principal —</option>';
         }
 
         if (Array.isArray(data.stats) && data.stats.length === 6) {
@@ -281,11 +458,10 @@
             return;
         }
 
-        const effSub = MONSTER_DATA[p.sub] ? p.sub : p.main;
+        const effSub = p.sub || p.main;
         if (avatarSlot) avatarSlot.innerHTML = renderMonsterAvatar(p.main, effSub, 'md');
         if (breedCaption) {
-            const label = effSub !== p.main ? `${p.main} / ${effSub}` : `${p.main} (Puro)`;
-            breedCaption.textContent = `${label} · ${MONSTER_DATA[p.main].role}`;
+            breedCaption.textContent = `${formatVariationLabel(p.main, effSub)} · ${MONSTER_DATA[p.main].role}`;
         }
 
         const lifespan = calc_lifespan(p.main, effSub);
@@ -319,7 +495,7 @@
         if (infoBox) {
             infoBox.innerHTML = `
                 <div class="breed-meta-row">
-                    <span><strong>${escapeHTML(p.main)}</strong>${effSub !== p.main ? ` / ${escapeHTML(effSub)}` : ' (Puro)'}</span>
+                    <span><strong>${escapeHTML(formatVariationLabel(p.main, effSub))}</strong></span>
                     <span class="role-pill">${escapeHTML(MONSTER_DATA[p.main].role)}</span>
                 </div>
                 <div class="gains-strip">${gainChips}</div>
@@ -642,10 +818,10 @@
             return;
         }
 
-        const effSub = MONSTER_DATA[exp.sub] ? exp.sub : exp.main;
+        const effSub = exp.sub || exp.main;
         if (avatarSlot) avatarSlot.innerHTML = renderMonsterAvatar(exp.main, effSub, 'md');
         if (caption) {
-            caption.textContent = `${effSub !== exp.main ? `${exp.main} / ${effSub}` : `${exp.main} (Puro)`} · ${MONSTER_DATA[exp.main].role}`;
+            caption.textContent = `${formatVariationLabel(exp.main, effSub)} · ${MONSTER_DATA[exp.main].role}`;
         }
 
         const calc = calc_adjusted(exp.main, effSub, exp.stats);
@@ -709,10 +885,12 @@
         resDiv.innerHTML = '<div class="loading-box">Analisando combinações para o seu monstro...</div>';
 
         setTimeout(() => {
+            const allowedBreeds = getAllowedBreedsForPool();
             const output = exploreFromMonster(monster, {
                 mode: appState.explorer.mode,
                 focusStats: appState.explorer.focusStats,
-                starterOnly: appState.starterOnly,
+                starterOnly: appState.breedPool === 'starter',
+                allowedBreeds,
                 purePartnersOnly: appState.explorer.purePartnersOnly,
                 targetChildMain: appState.explorer.targetChildMain,
                 sortBy: appState.explorer.sortBy,
@@ -988,7 +1166,12 @@
         resDiv.innerHTML = '<div class="loading-box">Buscando os melhores pares de pais...</div>';
 
         setTimeout(() => {
-            const results = findIdealParents(tgtMain, tgtSub, tStats, { starterOnly: appState.starterOnly, limit: 5 });
+            const allowedBreeds = getAllowedBreedsForPool();
+            const results = findIdealParents(tgtMain, tgtSub, tStats, {
+                starterOnly: appState.breedPool === 'starter',
+                allowedBreeds,
+                limit: 5
+            });
             renderTargetResults(results, tgtMain, tgtSub);
         }, 25);
     }
@@ -1007,8 +1190,9 @@
         }
 
         const childName = breed_child_name(tgtMain, tgtSub);
-        const needUnlockNotice = appState.starterOnly && (!MONSTER_DATA[tgtMain].starter || !MONSTER_DATA[tgtSub].starter)
-            ? `<div class="info-banner" style="margin-top:16px;">O filhote escolhido (<strong>${escapeHTML(childName)}</strong>) inclui raça desbloqueável; mantivemos os demais slots restritos a raças iniciais.</div>`
+        const unlockedSet = new Set(getUnlockedBreeds());
+        const needUnlockNotice = appState.breedPool !== 'all' && (!unlockedSet.has(tgtMain) || !unlockedSet.has(tgtSub))
+            ? `<div class="info-banner" style="margin-top:16px;">O filhote escolhido (<strong>${escapeHTML(childName)}</strong>) inclui raça fora do seu filtro atual; mantivemos os demais slots restritos ao pool selecionado.</div>`
             : '';
 
         resDiv.innerHTML = `
@@ -1091,7 +1275,61 @@
         });
     }
 
-    // ==================== CATÁLOGO DE RAÇAS (DEX) ====================
+    // ==================== CATÁLOGO DE RAÇAS, RANKING (415) & MODAL ====================
+
+    function refreshUnlockedCounters() {
+        const list = getUnlockedBreeds();
+        const count = list.length;
+        const badge = $('dex-unlocked-count');
+        const mineBadge = $('dex-mine-count');
+        if (badge) badge.textContent = `${count}/38`;
+        if (mineBadge) mineBadge.textContent = String(count);
+
+        document.querySelectorAll('.breed-pool-select option[value="unlocked"]').forEach(opt => {
+            opt.textContent = `Minhas Desbloqueadas (${count}/38)`;
+        });
+        const pickerOpt = $('picker-pool')?.querySelector('option[value="unlocked"]');
+        if (pickerOpt) pickerOpt.textContent = `Minhas Desbloqueadas (${count}/38)`;
+    }
+
+    function syncBreedPoolControls() {
+        document.querySelectorAll('.breed-pool-select').forEach(sel => {
+            sel.value = appState.breedPool;
+        });
+        const pickerPool = $('picker-pool');
+        if (pickerPool) pickerPool.value = appState.breedPool;
+        refreshUnlockedCounters();
+    }
+
+    function setBreedPool(mode) {
+        appState.breedPool = (mode === 'unlocked' || mode === 'starter') ? mode : 'all';
+        syncBreedPoolControls();
+        persistCurrentState();
+    }
+
+    function renderDexActiveView() {
+        const isVarView = appState.dex.view === 'variations';
+        const breedFilters = $('dex-breed-filters');
+        const varFilters = $('dex-var-filters');
+        const grid = $('dex-grid');
+        const varResults = $('dex-var-results');
+
+        if (breedFilters) breedFilters.style.display = isVarView ? 'none' : '';
+        if (varFilters) varFilters.style.display = isVarView ? '' : 'none';
+        if (grid) grid.style.display = isVarView ? 'none' : '';
+        if (varResults) varResults.style.display = isVarView ? '' : 'none';
+
+        document.querySelectorAll('[data-dex-view]').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.dexView === appState.dex.view);
+        });
+
+        refreshUnlockedCounters();
+        if (isVarView) {
+            renderDexVariationsRanking();
+        } else {
+            renderDexGrid();
+        }
+    }
 
     function renderDexGrid() {
         const grid = $('dex-grid');
@@ -1101,22 +1339,32 @@
         const q = appState.dex.search.trim().toLowerCase();
         const tier = appState.dex.tier;
         const statFilter = appState.dex.stat;
+        const unlockedSet = new Set(getUnlockedBreeds());
 
         const list = BREED_LIST.filter(b => {
             const info = MONSTER_DATA[b];
             if (tier === 'starter' && !info.starter) return false;
             if (tier === 'unlock' && info.starter) return false;
+            if (tier === 'mine' && !unlockedSet.has(b)) return false;
             if (statFilter !== 'all') {
                 const idx = parseInt(statFilter, 10);
                 if (info.gains[idx] < 4) return false;
             }
-            if (q && !b.toLowerCase().includes(q) && !info.role.toLowerCase().includes(q)) {
-                return false;
+            if (q) {
+                const unlockInfo = BREED_UNLOCKS[b];
+                const vars = VARIATIONS_BY_MAIN[b] || [];
+                const hitBasic = b.toLowerCase().includes(q) || info.role.toLowerCase().includes(q);
+                const hitVar = vars.some(v => v.name.toLowerCase().includes(q) || v.sub.toLowerCase().includes(q));
+                const hitUnlock = unlockInfo && (
+                    (unlockInfo.itemName && unlockInfo.itemName.toLowerCase().includes(q)) ||
+                    unlockInfo.where.toLowerCase().includes(q)
+                );
+                if (!hitBasic && !hitVar && !hitUnlock) return false;
             }
             return true;
         });
 
-        if (countEl) countEl.textContent = String(list.length);
+        if (countEl) countEl.textContent = `Exibindo: ${list.length}`;
 
         if (!list.length) {
             grid.innerHTML = '<div class="empty-state-box" style="grid-column:1/-1;">Nenhuma raça encontrada com esses filtros.</div>';
@@ -1125,6 +1373,9 @@
 
         grid.innerHTML = list.map(b => {
             const info = MONSTER_DATA[b];
+            const vars = VARIATIONS_BY_MAIN[b] || [];
+            const rareCount = vars.filter(v => v.isRare).length;
+            const isUnlocked = unlockedSet.has(b);
             const gainsHtml = STAT_ABBR.map((abbr, k) => {
                 const gr = GAIN_TO_GRADE[info.gains[k]];
                 return `
@@ -1135,108 +1386,577 @@
                 `;
             }).join('');
 
+            const unlockToggleHtml = info.starter
+                ? `<span class="badge-pill starter">Inicial</span>`
+                : `<button type="button" class="dex-unlock-chip ${isUnlocked ? 'is-unlocked' : ''}" data-toggle-unlock="${escapeHTML(b)}" title="Marcar/desmarcar esta raça no seu progresso pessoal">
+                        ${isUnlocked ? Icons.check(11) : Icons.lock(11)}
+                        <span>${isUnlocked ? 'Desbloqueada' : 'Marcar'}</span>
+                   </button>`;
+
             return `
-                <button type="button" class="dex-card" data-dex-breed="${escapeHTML(b)}">
+                <div class="dex-card" role="button" tabindex="0" data-dex-breed="${escapeHTML(b)}">
                     <div class="dex-card-top">
                         ${renderMonsterAvatar(b, b, 'sm')}
-                        <div>
+                        <div style="min-width:0; flex:1;">
                             <div class="dex-card-name">${escapeHTML(b)}</div>
                             <div class="dex-card-role">${escapeHTML(info.role)}</div>
+                            <div class="dex-var-meta">${vars.length} var${rareCount ? ` · ${rareCount} ???` : ''}</div>
                         </div>
                     </div>
                     <div class="dex-gains-row">${gainsHtml}</div>
                     <div class="dex-card-foot">
-                        <span class="badge-pill ${info.starter ? 'starter' : 'unlock'}">${info.starter ? 'Inicial' : 'Desbloqueável'}</span>
+                        ${unlockToggleHtml}
                         <span>${Icons.clock(12)} ${info.lifespan} sem</span>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        grid.querySelectorAll('[data-toggle-unlock]').forEach(btn => {
+            btn.addEventListener('click', e => {
+                e.stopPropagation();
+                const breed = btn.dataset.toggleUnlock;
+                const res = toggleUnlockedBreed(breed);
+                refreshUnlockedCounters();
+                renderDexGrid();
+                showToast(
+                    res.unlocked ? `${breed} marcada como desbloqueada!` : `${breed} removida das suas desbloqueadas.`,
+                    res.unlocked ? 'success' : 'info'
+                );
+            });
+        });
+
+        grid.querySelectorAll('.dex-card').forEach(card => {
+            card.addEventListener('click', () => openDexDetailModal(card.dataset.dexBreed));
+            card.addEventListener('keydown', e => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openDexDetailModal(card.dataset.dexBreed);
+                }
+            });
+        });
+    }
+
+    function getSortMetricInfo(v, sortMode) {
+        if (sortMode === 'gainTotal') return { label: 'Ganhos', val: `${v.gainTotal} pts`, highlightIdx: -1 };
+        if (sortMode === 'lifespan') return { label: 'Vida', val: `${v.lifespan} sem`, highlightIdx: -1 };
+        if (sortMode === 'guts') return { label: 'Guts', val: `${v.framesPerGut}f`, highlightIdx: -1 };
+        if (sortMode.startsWith('gain_')) {
+            const idx = parseInt(sortMode.slice(5), 10);
+            return { label: `Ganho ${STAT_ABBR[idx]}`, val: `${GAIN_TO_GRADE[v.gains[idx]]} (${v.baseline[idx]})`, highlightIdx: idx };
+        }
+        if (sortMode.startsWith('base_')) {
+            const idx = parseInt(sortMode.slice(5), 10);
+            return { label: `Base ${STAT_ABBR[idx]}`, val: String(v.baseline[idx]), highlightIdx: idx };
+        }
+        return { label: 'Total Base', val: String(v.baseTotal), highlightIdx: -1 };
+    }
+
+    function renderDexVariationsRanking() {
+        const container = $('dex-var-results');
+        const countEl = $('dex-count');
+        if (!container) return;
+
+        const q = appState.dex.search.trim().toLowerCase();
+        const cat = appState.dex.varCat;
+        const mainFilter = appState.dex.varMain;
+        const sortMode = appState.dex.varSort;
+        const unlockedSet = new Set(getUnlockedBreeds());
+
+        const filtered = VARIATIONS.filter(v => {
+            if (mainFilter && v.main !== mainFilter) return false;
+            if (cat === 'pure' && !v.isPure) return false;
+            if (cat === 'hybrid' && (v.isPure || v.isRare)) return false;
+            if (cat === 'rare' && !v.isRare) return false;
+            if (cat === 'mine' && !unlockedSet.has(v.main)) return false;
+            if (q) {
+                const unlockInfo = BREED_UNLOCKS[v.main];
+                const hit = v.name.toLowerCase().includes(q) ||
+                    v.main.toLowerCase().includes(q) ||
+                    v.sub.toLowerCase().includes(q) ||
+                    (MONSTER_DATA[v.main]?.role || '').toLowerCase().includes(q) ||
+                    (unlockInfo?.itemName && unlockInfo.itemName.toLowerCase().includes(q));
+                if (!hit) return false;
+            }
+            return true;
+        });
+
+        filtered.sort((a, b) => {
+            if (sortMode === 'gainTotal') {
+                if (b.gainTotal !== a.gainTotal) return b.gainTotal - a.gainTotal;
+                return b.baseTotal - a.baseTotal;
+            }
+            if (sortMode === 'lifespan') {
+                if (b.lifespan !== a.lifespan) return b.lifespan - a.lifespan;
+                return b.baseTotal - a.baseTotal;
+            }
+            if (sortMode === 'guts') {
+                if (a.framesPerGut !== b.framesPerGut) return a.framesPerGut - b.framesPerGut;
+                return b.baseTotal - a.baseTotal;
+            }
+            if (sortMode.startsWith('gain_')) {
+                const idx = parseInt(sortMode.slice(5), 10);
+                if (b.gains[idx] !== a.gains[idx]) return b.gains[idx] - a.gains[idx];
+                if (b.baseline[idx] !== a.baseline[idx]) return b.baseline[idx] - a.baseline[idx];
+                return b.baseTotal - a.baseTotal;
+            }
+            if (sortMode.startsWith('base_')) {
+                const idx = parseInt(sortMode.slice(5), 10);
+                if (b.baseline[idx] !== a.baseline[idx]) return b.baseline[idx] - a.baseline[idx];
+                return b.gains[idx] - a.gains[idx];
+            }
+            if (b.baseTotal !== a.baseTotal) return b.baseTotal - a.baseTotal;
+            return b.gainTotal - a.gainTotal;
+        });
+
+        if (countEl) countEl.textContent = `Exibindo: ${filtered.length}`;
+
+        if (!filtered.length) {
+            container.innerHTML = '<div class="empty-state-box">Nenhuma variação encontrada com esses filtros.</div>';
+            return;
+        }
+
+        const shown = filtered.slice(0, appState.dex.varLimit);
+        const rowsHtml = shown.map((v, idx) => {
+            const metric = getSortMetricInfo(v, sortMode);
+            const originBadge = v.isRare
+                ? `<span class="badge-pill rare">Secreto ???</span>`
+                : (v.isPure
+                    ? `<span class="badge-pill starter">Puro</span>`
+                    : `<span class="badge-pill hybrid">${escapeHTML(v.main)}/${escapeHTML(v.sub)}</span>`);
+
+            const statsStrip = STAT_ABBR.map((abbr, k) => {
+                const gr = GAIN_TO_GRADE[v.gains[k]];
+                const isHi = metric.highlightIdx === k;
+                return `
+                    <span class="rank-stat-pill grade-${gr} ${isHi ? 'is-highlight' : ''}" title="${STAT_NAMES[k]}: Ganho ${gr} / Base ${v.baseline[k]}">
+                        <small>${abbr}</small>
+                        <b>${gr}</b>
+                        <em>${v.baseline[k]}</em>
+                    </span>
+                `;
+            }).join('');
+
+            return `
+                <button type="button" class="var-rank-row ${v.isRare ? 'is-rare' : ''}" data-var-key="${escapeHTML(v.key)}" data-var-main="${escapeHTML(v.main)}">
+                    <div class="var-rank-left">
+                        <span class="var-rank-pos">#${idx + 1}</span>
+                        ${renderMonsterAvatar(v.main, v.subKey, 'xs')}
+                        <div class="var-rank-title-wrap">
+                            <div class="var-rank-name">${escapeHTML(v.name)} ${originBadge}</div>
+                            <div class="var-rank-meta">
+                                <span>Espécie: ${escapeHTML(v.main)}</span>
+                                <span>·</span>
+                                <span>${v.lifespan} sem</span>
+                                <span>·</span>
+                                <span>Guts ${v.framesPerGut}f</span>
+                                <span>·</span>
+                                <span>${formatGrowthLabel(v.growthId)}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="var-rank-stats">${statsStrip}</div>
+                    <div class="var-rank-metric">
+                        <small>${escapeHTML(metric.label)}</small>
+                        <strong>${escapeHTML(metric.val)}</strong>
                     </div>
                 </button>
             `;
         }).join('');
 
-        grid.querySelectorAll('.dex-card').forEach(card => {
-            card.addEventListener('click', () => openDexDetailModal(card.dataset.dexBreed));
+        const moreHtml = filtered.length > shown.length
+            ? `<div class="var-rank-more">
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-dex-var-more">
+                        Mostrar mais (+${Math.min(24, filtered.length - shown.length)} de ${filtered.length - shown.length} restantes)
+                    </button>
+               </div>`
+            : '';
+
+        container.innerHTML = `<div class="var-rank-list">${rowsHtml}</div>${moreHtml}`;
+
+        container.querySelectorAll('.var-rank-row').forEach(row => {
+            row.addEventListener('click', () => {
+                openDexDetailModal(row.dataset.varMain, row.dataset.varKey, 'variations');
+            });
+        });
+
+        $('btn-dex-var-more')?.addEventListener('click', () => {
+            appState.dex.varLimit += 24;
+            renderDexVariationsRanking();
         });
     }
 
-    function openDexDetailModal(breed) {
+    function openDexDetailModal(breed, variationKey = '', modalTab = 'variations') {
         const info = MONSTER_DATA[breed];
         if (!info) return;
 
-        const modal = $('dex-detail-modal');
+        appState.dex.modalBreed = breed;
+        const vars = VARIATIONS_BY_MAIN[breed] || [];
+        const matchedVar = variationKey ? VARIATIONS_BY_KEY[variationKey] : null;
+        const activeVar = (matchedVar && matchedVar.main === breed) ? matchedVar : (vars[0] || null);
+        appState.dex.modalVarKey = activeVar ? activeVar.key : `${breed}|${breed}`;
+        appState.dex.modalTab = modalTab || 'variations';
+        appState.dex.modalVarSort = 'default';
+
+        renderDexDetailModal();
+        $('dex-detail-modal')?.classList.add('open');
+    }
+
+    function renderDexDetailModal() {
+        const breed = appState.dex.modalBreed;
+        const info = MONSTER_DATA[breed];
+        if (!info) return;
+
         const title = $('dex-detail-title');
         const sub = $('dex-detail-sub');
         const body = $('dex-detail-body');
-        if (!modal || !body) return;
+        const unlockBtn = $('dex-modal-unlock-btn');
+        if (!body) return;
 
-        const bl = get_baseline_order(breed, breed);
-        if (title) title.textContent = breed;
-        if (sub) sub.textContent = `${info.starter ? 'Raça Inicial' : 'Raça Desbloqueável'} · ${info.role} · ${format_lifespan(info.lifespan)}`;
+        const vars = (VARIATIONS_BY_MAIN[breed] || []).slice();
+        const activeVar = VARIATIONS_BY_KEY[appState.dex.modalVarKey] || vars[0];
+        if (!activeVar) return;
 
+        const isUnlocked = isBreedUnlocked(breed);
+        if (title) title.textContent = `${activeVar.name} (${breed})`;
+        if (sub) {
+            const originTag = activeVar.isRare
+                ? 'Variação Secreta (??? · Shrine)'
+                : (activeVar.isPure ? 'Raça Pura' : `Híbrido ${activeVar.main} / ${activeVar.sub}`);
+            sub.textContent = `${info.starter ? 'Raça Inicial' : 'Raça Desbloqueável'} · ${originTag} · Card #${activeVar.card}`;
+        }
+
+        if (unlockBtn) {
+            if (info.starter) {
+                unlockBtn.style.display = 'none';
+            } else {
+                unlockBtn.style.display = '';
+                unlockBtn.className = `btn btn-sm ${isUnlocked ? 'btn-accent-ghost' : 'btn-ghost'}`;
+                unlockBtn.innerHTML = `${isUnlocked ? Icons.check(14) : Icons.lock(14)} <span>${isUnlocked ? 'Desbloqueada' : 'Marcar Desbloqueada'}</span>`;
+                unlockBtn.onclick = () => {
+                    const res = toggleUnlockedBreed(breed);
+                    renderDexDetailModal();
+                    renderDexActiveView();
+                    showToast(res.unlocked ? `${breed} marcada como desbloqueada!` : `${breed} desmarcada.`, res.unlocked ? 'success' : 'info');
+                };
+            }
+        }
+
+        document.querySelectorAll('[data-dex-modal-tab]').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.dexModalTab === appState.dex.modalTab);
+        });
+
+        if (appState.dex.modalTab === 'unlock') {
+            renderDexModalUnlockTab(breed, activeVar, body);
+        } else if (appState.dex.modalTab === 'combos') {
+            renderDexModalCombosTab(breed, activeVar, body);
+        } else {
+            renderDexModalVariationsTab(breed, activeVar, vars, body);
+        }
+    }
+
+    function renderDexModalVariationsTab(breed, activeVar, vars, body) {
+        const sortMode = appState.dex.modalVarSort;
+        const sortedVars = vars.slice().sort((a, b) => {
+            if (sortMode === 'baseTotal') return b.baseTotal - a.baseTotal;
+            if (sortMode === 'lifespan') return b.lifespan - a.lifespan;
+            if (sortMode === 'guts') return a.framesPerGut - b.framesPerGut;
+            if (sortMode.startsWith('base_')) {
+                const idx = parseInt(sortMode.slice(5), 10);
+                return b.baseline[idx] - a.baseline[idx];
+            }
+            if (sortMode.startsWith('gain_')) {
+                const idx = parseInt(sortMode.slice(5), 10);
+                if (b.gains[idx] !== a.gains[idx]) return b.gains[idx] - a.gains[idx];
+                return b.baseline[idx] - a.baseline[idx];
+            }
+            return 0;
+        });
+
+        const stripHtml = sortedVars.map(v => {
+            const isActive = v.key === activeVar.key;
+            const subLabel = v.isPure ? 'Puro' : (v.isRare ? '???' : v.sub);
+            return `
+                <button type="button" class="modal-var-pill ${isActive ? 'active' : ''} ${v.isRare ? 'is-rare' : ''}" data-modal-var-key="${escapeHTML(v.key)}">
+                    <strong>${escapeHTML(v.name)}</strong>
+                    <small>${escapeHTML(subLabel)}</small>
+                </button>
+            `;
+        }).join('');
+
+        const bl = get_baseline_order(activeVar.main, activeVar.subKey);
         const statsRows = STAT_NAMES.map((name, i) => {
-            const gr = GAIN_TO_GRADE[info.gains[i]];
-            const mult = GAIN_TO_MULT[info.gains[i]].toFixed(1);
+            const gr = GAIN_TO_GRADE[activeVar.gains[i]];
+            const mult = GAIN_TO_MULT[activeVar.gains[i]].toFixed(1);
             return `
                 <div class="adj-row">
                     <span class="adj-rank">${gr}</span>
                     <span class="adj-name">${Icons.stat(i, 13)} ${name}</span>
                     <span class="adj-math">Ganho x${mult}</span>
-                    <span class="adj-val">${info.baseline[i]}</span>
+                    <span class="adj-val">${activeVar.baseline[i]}</span>
                 </div>
             `;
         }).join('');
 
         body.innerHTML = `
-            <div class="dex-detail-layout">
-                <div>
+            <div class="modal-var-toolbar">
+                <span class="hint-text">Variações de ${escapeHTML(breed)} (${vars.length}):</span>
+                <select id="dex-modal-var-sort" class="breed-pool-select">
+                    <option value="default">Ordem padrão (Puro · Híbridos · ???)</option>
+                    <option value="baseTotal">Maior Total Base</option>
+                    <option value="lifespan">Maior Longevidade</option>
+                    <option value="guts">Guts Mais Rápido</option>
+                    <option value="gain_0">Melhor Life (Ganho)</option>
+                    <option value="gain_1">Melhor Power (Ganho)</option>
+                    <option value="gain_2">Melhor Intel (Ganho)</option>
+                    <option value="gain_3">Melhor Skill (Ganho)</option>
+                    <option value="gain_4">Melhor Speed (Ganho)</option>
+                    <option value="gain_5">Melhor Defense (Ganho)</option>
+                </select>
+            </div>
+            <div class="modal-var-strip">${stripHtml}</div>
+
+            <div class="dex-detail-layout" style="margin-top:14px;">
+                <div class="dex-art-col">
                     <img class="dex-card-art" src="${escapeHTML(getMonsterCardPath(breed))}" alt="Monster Card oficial de ${escapeHTML(breed)}">
+                    <div class="dex-var-avatar-box">
+                        ${renderMonsterAvatar(activeVar.main, activeVar.subKey, 'md')}
+                        <div>
+                            <div class="dex-var-box-name">${escapeHTML(activeVar.name)}</div>
+                            <div class="dex-var-box-sub">${activeVar.isRare ? `${activeVar.main} / ???` : (activeVar.isPure ? 'Raça Pura' : `${activeVar.main} / ${activeVar.sub}`)}</div>
+                        </div>
+                    </div>
                 </div>
                 <div>
+                    <div class="dex-meta-pills">
+                        <span class="meta-chip">${Icons.clock(12)} ${escapeHTML(format_lifespan(activeVar.lifespan))}</span>
+                        <span class="meta-chip">Guts: ${activeVar.framesPerGut}f/pt</span>
+                        <span class="meta-chip">Cresc.: ${escapeHTML(formatGrowthLabel(activeVar.growthId))}</span>
+                        <span class="meta-chip">Natureza: ${escapeHTML(formatNatureLabel(activeVar.nature))}</span>
+                    </div>
                     <div class="order-pills">
                         <span class="order-label">Ordem genética natural:</span>
                         <span class="order-seq">${bl.order_abbr.join(' › ')}</span>
                     </div>
                     <div class="adj-table">${statsRows}</div>
+                    ${activeVar.isRare ? `<div class="rare-inline-note">Variação Secreta (???): obtida no Shrine (CDDB) após desbloquear ${escapeHTML(breed)}. Como pai, herda apenas ${escapeHTML(breed)}.</div>` : ''}
                     <div class="dex-detail-actions">
                         <button type="button" class="btn btn-primary btn-sm" id="dex-act-p1">Usar como Pai 1</button>
                         <button type="button" class="btn btn-ghost btn-sm" id="dex-act-p2">Usar como Pai 2</button>
                         <button type="button" class="btn btn-accent-ghost btn-sm" id="dex-act-exp">Explorar Cruzas</button>
-                        <button type="button" class="btn btn-ghost btn-sm" id="dex-act-tgt">Planejar Filhote</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="dex-act-tgt" ${activeVar.isRare ? 'disabled title="Variações ??? só vêm do Shrine"' : ''}>Planejar Filhote</button>
                     </div>
                 </div>
             </div>
         `;
 
+        const sortSel = $('dex-modal-var-sort');
+        if (sortSel) {
+            sortSel.value = sortMode;
+            sortSel.addEventListener('change', () => {
+                appState.dex.modalVarSort = sortSel.value;
+                renderDexDetailModal();
+            });
+        }
+
+        body.querySelectorAll('[data-modal-var-key]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                appState.dex.modalVarKey = btn.dataset.modalVarKey;
+                renderDexDetailModal();
+            });
+        });
+
         $('dex-act-p1')?.addEventListener('click', () => {
-            writeParent('1', { name: '', main: breed, sub: breed, stats: info.baseline.slice() }, false);
+            writeParent('1', { name: activeVar.isPure ? '' : activeVar.name, main: activeVar.main, sub: activeVar.subKey, stats: activeVar.baseline.slice() }, false);
             updateLivePreview();
             persistCurrentState();
             closeModal('dex-detail-modal');
             switchTab('calculator');
-            showToast(`${breed} definido como Pai 1!`, 'success');
+            showToast(`${activeVar.name} definido como Pai 1!`, 'success');
         });
         $('dex-act-p2')?.addEventListener('click', () => {
-            writeParent('2', { name: '', main: breed, sub: breed, stats: info.baseline.slice() }, false);
+            writeParent('2', { name: activeVar.isPure ? '' : activeVar.name, main: activeVar.main, sub: activeVar.subKey, stats: activeVar.baseline.slice() }, false);
             updateLivePreview();
             persistCurrentState();
             closeModal('dex-detail-modal');
             switchTab('calculator');
-            showToast(`${breed} definido como Pai 2!`, 'success');
+            showToast(`${activeVar.name} definido como Pai 2!`, 'success');
         });
         $('dex-act-exp')?.addEventListener('click', () => {
-            writeMonsterForm('exp', { name: '', main: breed, sub: breed, stats: info.baseline.slice() }, false);
+            writeMonsterForm('exp', { name: activeVar.isPure ? '' : activeVar.name, main: activeVar.main, sub: activeVar.subKey, stats: activeVar.baseline.slice() }, false);
             persistCurrentState();
             closeModal('dex-detail-modal');
             switchTab('explorer');
             runExplorerUI();
         });
         $('dex-act-tgt')?.addEventListener('click', () => {
-            writeMonsterForm('tgt', { main: breed, sub: breed }, false);
+            if (activeVar.isRare) return;
+            writeMonsterForm('tgt', { main: activeVar.main, sub: activeVar.subKey }, false);
+            applyTargetPresetUI('balanced');
+            closeModal('dex-detail-modal');
+            switchTab('target');
+        });
+    }
+
+    function renderDexModalUnlockTab(breed, activeVar, body) {
+        const guide = BREED_UNLOCKS[breed];
+        const catLabel = guide ? (UNLOCK_CATEGORIES[guide.category] || guide.category) : 'Desconhecido';
+        const reqsHtml = (guide?.requirements || []).map(r => `<li>${escapeHTML(r)}</li>`).join('');
+        const stepsHtml = (guide?.steps || []).map((s, idx) => `<li><span class="unlock-step-num">${idx + 1}</span><span>${escapeHTML(s)}</span></li>`).join('');
+
+        let varBoxHtml = '';
+        if (activeVar.isRare) {
+            varBoxHtml = `
+                <div class="unlock-card subtle">
+                    <div class="unlock-card-head">
+                        <strong>Sobre a variação secreta: ${escapeHTML(activeVar.name)} (${escapeHTML(breed)} / ???)</strong>
+                        <span class="badge-pill rare">Shrine Exclusivo</span>
+                    </div>
+                    <p>Variações <code>???</code> não podem nascer de combinações comuns no Laboratório. Primeiro desbloqueie a espécie principal <strong>${escapeHTML(breed)}</strong> seguindo o guia abaixo e depois gere esta variação no Shrine (CDDB do MR2 DX).</p>
+                    <p class="muted-note" style="margin-top:6px;">Ao cruzar um ${escapeHTML(activeVar.name)} como pai, apenas a raça principal (${escapeHTML(breed)}) pode ser herdada pelo filhote — a sub-raça <code>???</code> nunca é transmitida.</p>
+                </div>
+            `;
+        } else if (!activeVar.isPure) {
+            varBoxHtml = `
+                <div class="unlock-card subtle">
+                    <div class="unlock-card-head">
+                        <strong>Como gerar este híbrido: ${escapeHTML(activeVar.name)}</strong>
+                        <span class="badge-pill hybrid">${escapeHTML(activeVar.main)} × ${escapeHTML(activeVar.sub)}</span>
+                    </div>
+                    <p>Combine um pai com sangue <strong>${escapeHTML(activeVar.main)}</strong> e um parceiro com sangue <strong>${escapeHTML(activeVar.sub)}</strong>. Alinhe os dois pais com a ordem genética natural de ${escapeHTML(activeVar.name)} para maximizar os bônus de nascimento.</p>
+                    <div style="margin-top:10px;">
+                        <button type="button" class="btn btn-primary btn-sm" id="unlock-plan-hybrid">
+                            ${Icons.target(14)}
+                            <span>Planejar Pais Ideais para ${escapeHTML(activeVar.name)}</span>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        const itemBtnHtml = guide?.itemKey && COMBINING_ITEMS[guide.itemKey]
+            ? `<button type="button" class="btn btn-accent-ghost btn-sm" id="unlock-use-item">
+                    ${Icons.key(14)}
+                    <span>Simular fusão com ${escapeHTML(guide.itemName)}</span>
+               </button>`
+            : '';
+
+        body.innerHTML = `
+            <div class="unlock-guide-wrap">
+                ${varBoxHtml}
+                <div class="unlock-card">
+                    <div class="unlock-card-head">
+                        <div>
+                            <span class="badge-pill ${guide?.starter ? 'starter' : 'unlock'}">${escapeHTML(catLabel)}</span>
+                            <h4 style="margin-top:6px;">Como desbloquear a espécie ${escapeHTML(breed)}</h4>
+                        </div>
+                        ${guide?.where ? `<span class="meta-chip">${escapeHTML(guide.where)}</span>` : ''}
+                    </div>
+                    <p class="unlock-summary">${escapeHTML(guide?.summary || '')}</p>
+
+                    <div class="unlock-grid">
+                        <div>
+                            <h5>Pré-requisitos</h5>
+                            <ul class="unlock-req-list">${reqsHtml}</ul>
+                        </div>
+                        <div>
+                            <h5>Passo a passo</h5>
+                            <ol class="unlock-step-list">${stepsHtml}</ol>
+                        </div>
+                    </div>
+
+                    ${guide?.tip ? `<div class="unlock-tip"><strong>Dica:</strong> ${escapeHTML(guide.tip)}</div>` : ''}
+                    ${itemBtnHtml ? `<div class="unlock-actions">${itemBtnHtml}</div>` : ''}
+                </div>
+            </div>
+        `;
+
+        $('unlock-plan-hybrid')?.addEventListener('click', () => {
+            writeMonsterForm('tgt', { main: activeVar.main, sub: activeVar.subKey }, false);
             applyTargetPresetUI('balanced');
             closeModal('dex-detail-modal');
             switchTab('target');
         });
 
-        modal.classList.add('open');
+        $('unlock-use-item')?.addEventListener('click', () => {
+            const sel = $('secret-seasoning');
+            if (sel && guide?.itemKey) {
+                sel.value = guide.itemKey;
+                updateSeasoningHint();
+                updateLivePreview();
+                persistCurrentState();
+                closeModal('dex-detail-modal');
+                switchTab('calculator');
+                showToast(`Item ${guide.itemName} selecionado na Calculadora!`, 'success');
+            }
+        });
+    }
+
+    function renderDexModalCombosTab(breed, activeVar, body) {
+        const bl = get_baseline_order(activeVar.main, activeVar.subKey);
+        const matches = BREED_LIST.map(partner => {
+            const pBl = get_baseline_order(partner, partner);
+            const score = count_matches(bl.order_abbr, pBl.order_abbr);
+            const info = MONSTER_DATA[partner];
+            return { partner, score, order: pBl.order_abbr, info };
+        }).sort((a, b) => {
+            if (b.score !== a.score) return b.score - a.score;
+            return b.info.lifespan - a.info.lifespan;
+        }).slice(0, 6);
+
+        const rowsHtml = matches.map(m => `
+            <div class="combo-synergy-card">
+                <div class="combo-synergy-left">
+                    ${renderMonsterAvatar(m.partner, m.partner, 'sm')}
+                    <div>
+                        <div class="combo-synergy-name">${escapeHTML(m.partner)} <span class="badge-pill ${m.info.starter ? 'starter' : 'unlock'}">${m.info.starter ? 'Inicial' : 'Desbloq.'}</span></div>
+                        <div class="combo-synergy-sub">Ordem: ${m.order.join(' › ')} · ${m.info.lifespan} sem</div>
+                    </div>
+                </div>
+                <div class="combo-synergy-right">
+                    <span class="scenario-score" style="color:${m.score >= 5 ? 'var(--gold)' : 'var(--teal)'}">${m.score}/6</span>
+                    <button type="button" class="btn btn-primary btn-xs combo-sim-btn" data-partner="${escapeHTML(m.partner)}">Simular</button>
+                </div>
+            </div>
+        `).join('');
+
+        body.innerHTML = `
+            <div class="unlock-guide-wrap">
+                <div class="order-pills">
+                    <span class="order-label">Ordem base de ${escapeHTML(activeVar.name)}:</span>
+                    <span class="order-seq">${bl.order_abbr.join(' › ')}</span>
+                </div>
+                <p class="muted-note">Parceiros puros cuja ordem natural já alinha melhor com ${escapeHTML(activeVar.name)} (sem precisar forçar treino inverso):</p>
+                <div class="combo-synergy-list">${rowsHtml}</div>
+                <div style="margin-top:12px;">
+                    <button type="button" class="btn btn-accent-ghost btn-sm" id="combo-tab-open-exp">
+                        ${Icons.compass(14)}
+                        <span>Abrir ${escapeHTML(activeVar.name)} no Explorador Avançado</span>
+                    </button>
+                </div>
+            </div>
+        `;
+
+        body.querySelectorAll('.combo-sim-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const partner = btn.dataset.partner;
+                writeParent('1', { name: activeVar.isPure ? '' : activeVar.name, main: activeVar.main, sub: activeVar.subKey, stats: activeVar.baseline.slice() }, false);
+                writeParent('2', { name: '', main: partner, sub: partner, stats: MONSTER_DATA[partner].baseline.slice() }, false);
+                updateLivePreview();
+                persistCurrentState();
+                closeModal('dex-detail-modal');
+                switchTab('calculator');
+                processCombination(true);
+            });
+        });
+
+        $('combo-tab-open-exp')?.addEventListener('click', () => {
+            writeMonsterForm('exp', { name: activeVar.isPure ? '' : activeVar.name, main: activeVar.main, sub: activeVar.subKey, stats: activeVar.baseline.slice() }, false);
+            persistCurrentState();
+            closeModal('dex-detail-modal');
+            switchTab('explorer');
+            runExplorerUI();
+        });
     }
 
     // ==================== SELETOR VISUAL DE RAÇAS (MODAL) ====================
@@ -1244,37 +1964,107 @@
     function openBreedPicker(prefix, slot = 'main') {
         appState.pickerTargetPrefix = prefix;
         appState.pickerSlot = slot;
+        const currentMain = $(`${prefix}-main`)?.value || '';
+        appState.pickerSelectedMain = MONSTER_DATA[currentMain] ? currentMain : '';
         const modal = $('breed-picker-modal');
         if (!modal) return;
 
         const searchEl = $('picker-search');
         if (searchEl) searchEl.value = '';
-        const starterChk = $('picker-starter-only');
-        if (starterChk) starterChk.checked = appState.starterOnly;
+        const poolSel = $('picker-pool');
+        if (poolSel) poolSel.value = appState.breedPool;
+        refreshUnlockedCounters();
 
         document.querySelectorAll('[data-picker-slot]').forEach(btn => {
             btn.classList.toggle('active', btn.dataset.pickerSlot === slot);
         });
 
+        renderBreedPickerVarStrip();
         renderBreedPickerGrid();
         modal.classList.add('open');
         searchEl?.focus();
+    }
+
+    function renderBreedPickerVarStrip() {
+        const strip = $('picker-var-strip');
+        if (!strip) return;
+        const main = appState.pickerSelectedMain;
+        if (!main || !MONSTER_DATA[main]) {
+            strip.innerHTML = '';
+            strip.style.display = 'none';
+            return;
+        }
+
+        const allowRares = appState.pickerTargetPrefix !== 'tgt';
+        const vars = (VARIATIONS_BY_MAIN[main] || []).filter(v => allowRares || !v.isRare);
+        strip.style.display = '';
+        strip.innerHTML = `
+            <div class="picker-var-head">
+                <span>Variações de <strong>${escapeHTML(main)}</strong> (clique para aplicar direto):</span>
+            </div>
+            <div class="picker-var-pills">
+                ${vars.map(v => `
+                    <button type="button" class="quick-var-chip ${v.isRare ? 'is-rare' : ''}" data-pick-var-main="${escapeHTML(v.main)}" data-pick-var-sub="${escapeHTML(v.subKey)}">
+                        <span>${escapeHTML(v.name)}</span>
+                        <small>${v.isPure ? 'Puro' : (v.isRare ? '???' : v.sub)}</small>
+                    </button>
+                `).join('')}
+            </div>
+        `;
+
+        strip.querySelectorAll('[data-pick-var-main]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                applyPickedVariation(btn.dataset.pickVarMain, btn.dataset.pickVarSub);
+            });
+        });
     }
 
     function renderBreedPickerGrid() {
         const grid = $('picker-grid');
         if (!grid) return;
         const q = ($('picker-search')?.value || '').trim().toLowerCase();
-        const onlyStarters = Boolean($('picker-starter-only')?.checked);
+        const poolMode = $('picker-pool')?.value || 'all';
+        const allowedSet = new Set(getAllowedBreedsForPool(poolMode));
         const currentMain = $(`${appState.pickerTargetPrefix}-main`)?.value || '';
         const currentSub = $(`${appState.pickerTargetPrefix}-sub`)?.value || '';
-        const activeVal = appState.pickerSlot === 'sub' ? currentSub : currentMain;
+
+        if (appState.pickerSlot === 'sub' && MONSTER_DATA[currentMain]) {
+            const allowRares = appState.pickerTargetPrefix !== 'tgt';
+            const vars = (VARIATIONS_BY_MAIN[currentMain] || []).filter(v => {
+                if (!allowRares && v.isRare) return false;
+                if (poolMode !== 'all' && !v.isRare && !allowedSet.has(v.sub)) return false;
+                if (!q) return true;
+                return v.name.toLowerCase().includes(q) || v.sub.toLowerCase().includes(q);
+            });
+
+            if (!vars.length) {
+                grid.innerHTML = '<div class="empty-state-box" style="grid-column:1/-1;">Nenhuma variação encontrada para esta raça.</div>';
+                return;
+            }
+
+            grid.innerHTML = vars.map(v => {
+                const isSel = v.subKey === currentSub;
+                return `
+                    <button type="button" class="picker-tile ${isSel ? 'selected' : ''} ${v.isRare ? 'is-rare' : ''}" data-pick-var-main="${escapeHTML(v.main)}" data-pick-var-sub="${escapeHTML(v.subKey)}">
+                        ${renderMonsterAvatar(v.main, v.subKey, 'sm')}
+                        <div class="picker-tile-name">${escapeHTML(v.name)}</div>
+                        <div class="picker-tile-role">${v.isPure ? 'Puro' : (v.isRare ? 'Secreto ???' : `${v.main} / ${v.sub}`)}</div>
+                    </button>
+                `;
+            }).join('');
+
+            grid.querySelectorAll('.picker-tile').forEach(btn => {
+                btn.addEventListener('click', () => applyPickedVariation(btn.dataset.pickVarMain, btn.dataset.pickVarSub));
+            });
+            return;
+        }
 
         const items = BREED_LIST.filter(b => {
-            const info = MONSTER_DATA[b];
-            if (onlyStarters && !info.starter) return false;
+            if (poolMode !== 'all' && !allowedSet.has(b)) return false;
             if (!q) return true;
-            return b.toLowerCase().includes(q) || info.role.toLowerCase().includes(q);
+            const info = MONSTER_DATA[b];
+            if (b.toLowerCase().includes(q) || info.role.toLowerCase().includes(q)) return true;
+            return (VARIATIONS_BY_MAIN[b] || []).some(v => v.name.toLowerCase().includes(q));
         });
 
         if (!items.length) {
@@ -1284,7 +2074,7 @@
 
         grid.innerHTML = items.map(b => {
             const info = MONSTER_DATA[b];
-            const isSel = b === activeVal;
+            const isSel = b === (appState.pickerSelectedMain || currentMain);
             return `
                 <button type="button" class="picker-tile ${isSel ? 'selected' : ''}" data-pick-breed="${escapeHTML(b)}">
                     ${renderMonsterAvatar(b, b, 'sm')}
@@ -1297,14 +2087,19 @@
         grid.querySelectorAll('.picker-tile').forEach(btn => {
             btn.addEventListener('click', () => {
                 const chosen = btn.dataset.pickBreed;
-                applyPickedBreed(chosen);
+                if (appState.pickerSelectedMain === chosen) {
+                    applyPickedVariation(chosen, chosen);
+                } else {
+                    appState.pickerSelectedMain = chosen;
+                    renderBreedPickerVarStrip();
+                    renderBreedPickerGrid();
+                }
             });
         });
     }
 
-    function applyPickedBreed(breed) {
+    function applyPickedVariation(main, subKey) {
         const prefix = appState.pickerTargetPrefix;
-        const slot = appState.pickerSlot;
         const searchEl = $(`${prefix}-search`);
         const mainEl = $(`${prefix}-main`);
         const subEl = $(`${prefix}-sub`);
@@ -1312,20 +2107,36 @@
         if (searchEl && searchEl.value) {
             searchEl.value = '';
             populateBreedSelect(mainEl, '');
-            populateBreedSelect(subEl, '');
+            renderVarQuickHits(prefix, '');
         }
 
-        if (slot === 'main') {
-            if (mainEl) {
-                mainEl.value = breed;
-                mainEl.dispatchEvent(new Event('change'));
-            }
-        } else {
-            if (subEl) {
-                subEl.value = breed;
-                subEl.dispatchEvent(new Event('change'));
-            }
+        if (mainEl && MONSTER_DATA[main]) {
+            mainEl.value = main;
         }
+        populateSubBreedSelect(prefix, main, subKey || main);
+        if (subEl && subKey) {
+            subEl.value = subKey;
+        }
+
+        const v = getVariation(main, subKey || main);
+        const anyDirty = STAT_IDS.some(s => $(`${prefix}-${s}`)?.dataset.dirty === 'true');
+        const allEmptyOrZero = STAT_IDS.every(s => !(parseInt($(`${prefix}-${s}`)?.value, 10) > 0));
+        if (prefix !== 'tgt' && v && (!anyDirty || allEmptyOrZero)) {
+            STAT_IDS.forEach((s, i) => {
+                const inp = $(`${prefix}-${s}`);
+                if (inp) {
+                    inp.value = v.baseline[i];
+                    inp.dataset.dirty = 'false';
+                }
+            });
+        }
+
+        if (prefix === 'p1') { updateParentUI('1'); updateLivePreview(); }
+        else if (prefix === 'p2') { updateParentUI('2'); updateLivePreview(); }
+        else if (prefix === 'exp') { updateExplorerFormUI(); }
+        else if (prefix === 'tgt') { applyTargetPresetUI('balanced'); }
+
+        persistCurrentState();
         closeModal('breed-picker-modal');
     }
 
@@ -1510,7 +2321,7 @@
         });
 
         if (tabId === 'dex') {
-            renderDexGrid();
+            renderDexActiveView();
         }
     }
 
@@ -1522,7 +2333,7 @@
             seasoning: opts.seasoning,
             goldenPeach: opts.goldenPeach,
             silverPeach: opts.silverPeach,
-            starterOnly: appState.starterOnly,
+            breedPool: appState.breedPool,
             guideHidden: appState.guideHidden,
             explorer: {
                 monster: readMonsterForm('exp'),
@@ -1628,7 +2439,7 @@
             mainSel.addEventListener('change', () => {
                 const breed = mainSel.value;
                 if (MONSTER_DATA[breed]) {
-                    if (subSel && !subSel.value) subSel.value = breed;
+                    populateSubBreedSelect(prefix, breed, subSel?.value || breed);
                     const anyDirty = STAT_IDS.some(s => $(`${prefix}-${s}`)?.dataset.dirty === 'true');
                     const allEmptyOrZero = STAT_IDS.every(s => !(parseInt($(`${prefix}-${s}`)?.value, 10) > 0));
                     if (!anyDirty || allEmptyOrZero) {
@@ -1641,12 +2452,33 @@
                             }
                         });
                     }
+                } else {
+                    populateSubBreedSelect(prefix, '', '');
                 }
                 onChangeCb();
             });
         }
 
-        if (subSel) subSel.addEventListener('change', onChangeCb);
+        if (subSel) {
+            subSel.addEventListener('change', () => {
+                const breed = mainSel?.value;
+                if (MONSTER_DATA[breed]) {
+                    const anyDirty = STAT_IDS.some(s => $(`${prefix}-${s}`)?.dataset.dirty === 'true');
+                    const allEmptyOrZero = STAT_IDS.every(s => !(parseInt($(`${prefix}-${s}`)?.value, 10) > 0));
+                    if (!anyDirty || allEmptyOrZero) {
+                        const base = get_combined_baseline(breed, subSel.value || breed);
+                        STAT_IDS.forEach((s, i) => {
+                            const inp = $(`${prefix}-${s}`);
+                            if (inp) {
+                                inp.value = base[i];
+                                inp.dataset.dirty = 'false';
+                            }
+                        });
+                    }
+                }
+                onChangeCb();
+            });
+        }
         if (nameInput) nameInput.addEventListener('input', () => persistCurrentState());
 
         STAT_IDS.forEach(s => {
@@ -1669,10 +2501,11 @@
         // Selects e busca
         ['p1', 'p2', 'exp', 'tgt'].forEach(prefix => {
             populateBreedSelect($(`${prefix}-main`));
-            populateBreedSelect($(`${prefix}-sub`));
+            populateSubBreedSelect(prefix, '');
             setupBreedSearch(prefix);
         });
         populateBreedSelect($('exp-target-child'), '', false, 'Qualquer raça');
+        populateBreedSelect($('dex-var-main'), '', false, 'Todas as 38 espécies');
         populateCombiningItems();
 
         // Pai 1 & Pai 2
@@ -1714,6 +2547,7 @@
         // Aditivos e Peaches
         ['secret-seasoning', 'opt-golden-peach', 'opt-silver-peach'].forEach(id => {
             $(id)?.addEventListener('change', () => {
+                if (id === 'secret-seasoning') updateSeasoningHint();
                 updateLivePreview();
                 persistCurrentState();
                 if (appState.lastResult) processCombination(false);
@@ -1789,9 +2623,8 @@
         $('tgt-avatar-btn')?.addEventListener('click', () => openBreedPicker('tgt', 'main'));
         $('tgt-open-picker')?.addEventListener('click', () => openBreedPicker('tgt', 'main'));
         $('tgt-main')?.addEventListener('change', () => {
-            if ($('tgt-main').value && !$('tgt-sub').value) {
-                $('tgt-sub').value = $('tgt-main').value;
-            }
+            const breed = $('tgt-main').value;
+            populateSubBreedSelect('tgt', breed, breed);
             applyTargetPresetUI('balanced');
         });
         $('tgt-sub')?.addEventListener('change', () => applyTargetPresetUI('balanced'));
@@ -1804,10 +2637,32 @@
         });
         $('btn-run-target')?.addEventListener('click', runTargetUI);
 
-        // Aba 4: Catálogo (Dex)
+        // Pool de raças sincronizado (Todas / Minhas Desbloqueadas / Iniciais)
+        document.querySelectorAll('.breed-pool-select').forEach(sel => {
+            sel.addEventListener('change', e => setBreedPool(e.target.value));
+        });
+
+        // Aba 4: Catálogo (Dex) & Ranking Global
+        document.querySelectorAll('[data-dex-view]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                appState.dex.view = btn.dataset.dexView;
+                renderDexActiveView();
+            });
+        });
+        $('btn-dex-progress')?.addEventListener('click', () => {
+            if (appState.dex.view === 'variations') {
+                appState.dex.varCat = 'mine';
+                document.querySelectorAll('[data-var-cat]').forEach(b => b.classList.toggle('active', b.dataset.varCat === 'mine'));
+            } else {
+                appState.dex.tier = 'mine';
+                document.querySelectorAll('[data-dex-tier]').forEach(b => b.classList.toggle('active', b.dataset.dexTier === 'mine'));
+            }
+            renderDexActiveView();
+        });
         $('dex-search')?.addEventListener('input', e => {
             appState.dex.search = e.target.value;
-            renderDexGrid();
+            appState.dex.varLimit = 24;
+            renderDexActiveView();
         });
         document.querySelectorAll('[data-dex-tier]').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -1825,21 +2680,43 @@
                 renderDexGrid();
             });
         });
+        document.querySelectorAll('[data-var-cat]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('[data-var-cat]').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                appState.dex.varCat = btn.dataset.varCat;
+                appState.dex.varLimit = 24;
+                renderDexVariationsRanking();
+            });
+        });
+        $('dex-var-main')?.addEventListener('change', e => {
+            appState.dex.varMain = e.target.value;
+            appState.dex.varLimit = 24;
+            renderDexVariationsRanking();
+        });
+        $('dex-var-sort')?.addEventListener('change', e => {
+            appState.dex.varSort = e.target.value;
+            appState.dex.varLimit = 24;
+            renderDexVariationsRanking();
+        });
+
+        // Sub-abas do Modal de Detalhes
+        document.querySelectorAll('[data-dex-modal-tab]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                appState.dex.modalTab = btn.dataset.dexModalTab;
+                renderDexDetailModal();
+            });
+        });
 
         // Seletor Visual de Raças
         $('picker-search')?.addEventListener('input', renderBreedPickerGrid);
-        $('picker-starter-only')?.addEventListener('change', renderBreedPickerGrid);
+        $('picker-pool')?.addEventListener('change', renderBreedPickerGrid);
         document.querySelectorAll('[data-picker-slot]').forEach(btn => {
             btn.addEventListener('click', () => {
                 appState.pickerSlot = btn.dataset.pickerSlot;
                 document.querySelectorAll('[data-picker-slot]').forEach(b => b.classList.toggle('active', b === btn));
                 renderBreedPickerGrid();
             });
-        });
-
-        // Starter toggles sincronizados
-        document.querySelectorAll('.starter-only-toggle').forEach(el => {
-            el.addEventListener('change', e => syncStarterToggles(e.target.checked));
         });
 
         // Guia rápido
@@ -1893,8 +2770,11 @@
         const saved = loadAppState();
 
         if (saved) {
-            syncStarterToggles(Boolean(saved.starterOnly));
+            const poolVal = saved.breedPool || (saved.starterOnly ? 'starter' : 'all');
+            setBreedPool(poolVal);
             setGuideVisibility(Boolean(saved.guideHidden));
+        } else {
+            syncBreedPoolControls();
         }
 
         if (fromHash) {
@@ -1914,10 +2794,9 @@
             if ($('opt-silver-peach')) $('opt-silver-peach').checked = Boolean(saved.silverPeach);
         } else {
             writeParent('1', { name: 'Collie', main: 'Tiger', sub: 'Suezo', stats: [150, 140, 220, 310, 260, 110] }, false);
-            writeParent('2', { name: 'Rex', main: 'Zuum', sub: 'Mocchi', stats: [200, 180, 170, 240, 220, 160] }, false);
+            writeParent('2', { name: 'Rex', main: 'Zuum', sub: 'Suezo', stats: [200, 180, 170, 240, 220, 160] }, false);
         }
 
-        // Restaurar estado do Explorador
         if (saved && saved.explorer && saved.explorer.monster && MONSTER_DATA[saved.explorer.monster.main]) {
             writeMonsterForm('exp', saved.explorer.monster, true);
             appState.explorer.focusStats = Array.isArray(saved.explorer.focusStats) ? saved.explorer.focusStats : [];
@@ -1929,13 +2808,13 @@
             writeMonsterForm('exp', { name: 'Meu Tiger', main: 'Tiger', sub: 'Suezo', stats: [220, 260, 180, 420, 510, 150] }, false);
         }
 
-        // Default no Target Breeder
         if ($('tgt-main') && !$('tgt-main').value) {
             $('tgt-main').value = 'Tiger';
-            if ($('tgt-sub')) $('tgt-sub').value = 'Suezo';
+            populateSubBreedSelect('tgt', 'Tiger', 'Suezo');
             applyTargetPresetUI('balanced');
         }
 
+        updateSeasoningHint();
         syncExplorerControlsUI();
         updateParentUI('1');
         updateParentUI('2');
@@ -1949,6 +2828,6 @@
         hydrateStaticIcons();
         bindEvents();
         restoreInitialState();
-        renderDexGrid();
+        renderDexActiveView();
     });
 })();

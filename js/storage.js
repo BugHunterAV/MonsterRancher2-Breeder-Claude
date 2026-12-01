@@ -1,16 +1,21 @@
-// storage.js — Persistência local (Auto-Save), Geladeira Virtual e Links Compartilháveis
+// storage.js — Persistência local (Auto-Save, Progresso de Desbloqueios), Geladeira Virtual e Links Compartilháveis
 (function (root) {
     'use strict';
 
+    const varRef = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+        ? require('./variations_data.js')
+        : root;
     const dataRef = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
         ? require('./data.js')
         : root;
 
-    const { MONSTER_DATA } = dataRef;
+    const { isRareSubKey, getVariation } = varRef;
+    const { MONSTER_DATA, BREED_LIST, STARTER_BREEDS } = dataRef;
 
     const STORAGE_KEYS = {
         STATE: 'mr2_state_v2',
-        FREEZER: 'mr2_freezer_v2'
+        FREEZER: 'mr2_freezer_v2',
+        UNLOCKED: 'mr2_unlocked_v1'
     };
 
     function safeGetItem(key) {
@@ -28,6 +33,15 @@
         } catch (_) {
             return false;
         }
+    }
+
+    function resolveSubBreed(main, sub) {
+        if (!sub || sub === main) return main;
+        if (isRareSubKey && isRareSubKey(sub)) {
+            const v = getVariation ? getVariation(main, sub) : null;
+            return v ? v.subKey : main;
+        }
+        return MONSTER_DATA[sub] ? sub : main;
     }
 
     function loadAppState() {
@@ -49,9 +63,11 @@
     function sanitizeMonster(m) {
         if (!m || typeof m !== 'object') return null;
         if (!MONSTER_DATA[m.main]) return null;
-        const sub = MONSTER_DATA[m.sub] ? m.sub : m.main;
-        const rawStats = Array.isArray(m.stats) && m.stats.length === 6 ? m.stats : MONSTER_DATA[m.main].baseline;
-        const stats = rawStats.map(v => Math.max(0, Math.min(999, Math.floor(Number(v) || 0))));
+        const sub = resolveSubBreed(m.main, m.sub);
+        const v = getVariation ? getVariation(m.main, sub) : null;
+        const fallbackBase = v ? v.baseline : MONSTER_DATA[m.main].baseline;
+        const rawStats = Array.isArray(m.stats) && m.stats.length === 6 ? m.stats : fallbackBase;
+        const stats = rawStats.map(vStat => Math.max(0, Math.min(999, Math.floor(Number(vStat) || 0))));
         const name = (typeof m.name === 'string' && m.name.trim()) ? m.name.trim().slice(0, 24) : m.main;
 
         return {
@@ -131,6 +147,65 @@
         return { added, total: existing.length };
     }
 
+    // ==================== PROGRESSO DE RAÇAS DESBLOQUEADAS ====================
+
+    function normalizeUnlockedList(arr) {
+        const set = new Set(STARTER_BREEDS || []);
+        if (Array.isArray(arr)) {
+            arr.forEach(b => {
+                if (MONSTER_DATA[b]) set.add(b);
+            });
+        }
+        return (BREED_LIST || Object.keys(MONSTER_DATA).sort()).filter(b => set.has(b));
+    }
+
+    function getUnlockedBreeds() {
+        const raw = safeGetItem(STORAGE_KEYS.UNLOCKED);
+        if (!raw) return normalizeUnlockedList([]);
+        try {
+            const parsed = JSON.parse(raw);
+            return normalizeUnlockedList(parsed);
+        } catch (_) {
+            return normalizeUnlockedList([]);
+        }
+    }
+
+    function saveUnlockedBreeds(arr) {
+        const clean = normalizeUnlockedList(arr);
+        safeSetItem(STORAGE_KEYS.UNLOCKED, JSON.stringify(clean));
+        return clean;
+    }
+
+    function isBreedUnlocked(breed) {
+        if (!MONSTER_DATA[breed]) return false;
+        if (MONSTER_DATA[breed].starter) return true;
+        return getUnlockedBreeds().includes(breed);
+    }
+
+    function toggleUnlockedBreed(breed) {
+        if (!MONSTER_DATA[breed]) return { unlocked: false, list: getUnlockedBreeds() };
+        if (MONSTER_DATA[breed].starter) {
+            return { unlocked: true, list: getUnlockedBreeds() };
+        }
+        const current = new Set(getUnlockedBreeds());
+        let unlocked;
+        if (current.has(breed)) {
+            current.delete(breed);
+            unlocked = false;
+        } else {
+            current.add(breed);
+            unlocked = true;
+        }
+        const list = saveUnlockedBreeds(Array.from(current));
+        return { unlocked, list };
+    }
+
+    function resetUnlockedBreeds() {
+        return saveUnlockedBreeds([]);
+    }
+
+    // ==================== HASH COMPARTILHÁVEL ====================
+
     function toBase64Url(str) {
         const bytes = new TextEncoder().encode(str);
         let bin = '';
@@ -190,13 +265,13 @@
                 p1: {
                     name: typeof data.p1.n === 'string' ? data.p1.n : '',
                     main: data.p1.m,
-                    sub: MONSTER_DATA[data.p1.s] ? data.p1.s : data.p1.m,
+                    sub: resolveSubBreed(data.p1.m, data.p1.s),
                     stats: s1
                 },
                 p2: {
                     name: typeof data.p2.n === 'string' ? data.p2.n : '',
                     main: data.p2.m,
-                    sub: MONSTER_DATA[data.p2.s] ? data.p2.s : data.p2.m,
+                    sub: resolveSubBreed(data.p2.m, data.p2.s),
                     stats: s2
                 },
                 seasoning: typeof data.it === 'string' ? data.it : '',
@@ -217,6 +292,11 @@
         deleteFromFreezer,
         exportFreezerJSON,
         importFreezerJSON,
+        getUnlockedBreeds,
+        saveUnlockedBreeds,
+        isBreedUnlocked,
+        toggleUnlockedBreed,
+        resetUnlockedBreeds,
         encodeComboToHash,
         decodeComboFromHash
     };

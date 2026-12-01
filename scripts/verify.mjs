@@ -10,6 +10,8 @@ const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
 
+const variations = require('../js/variations_data.js');
+const unlocks = require('../js/unlocks_data.js');
 const data = require('../js/data.js');
 const icons = require('../js/icons.js');
 const breeding = require('../js/breeding.js');
@@ -88,12 +90,39 @@ function verifyEngines() {
     }
     assert.ok(icons.brandDisc().includes('<svg'));
     assert.ok(icons.dadgeEmblem().includes('<svg'));
+    assert.ok(icons.unlock().includes('<svg'));
+    assert.ok(icons.list().includes('<svg'));
+    assert.ok(icons.key().includes('<svg'));
+    assert.ok(icons.award().includes('<svg'));
 
-    // Breeding
-    const sim = breeding.calc_all_combos('Tiger', 'Suezo', [150, 140, 220, 310, 260, 110], 'Zuum', 'Mocchi', [200, 180, 170, 240, 220, 160]);
+    // Variações oficiais (415 = 38 puras + 296 híbridos + 81 raros ???)
+    assert.equal(variations.VARIATIONS.length, 415, 'Devem existir exatamente 415 variações');
+    const pureVars = variations.VARIATIONS.filter(v => v.isPure);
+    const hybridVars = variations.VARIATIONS.filter(v => !v.isPure && !v.isRare);
+    const rareVars = variations.VARIATIONS.filter(v => v.isRare);
+    assert.equal(pureVars.length, 38, 'Devem existir 38 variações puras');
+    assert.equal(hybridVars.length, 296, 'Devem existir 296 híbridos');
+    assert.equal(rareVars.length, 81, 'Devem existir 81 variações raras ???');
+
+    // Guias de desbloqueio (38 raças: 16 iniciais + 22 desbloqueáveis)
+    assert.equal(Object.keys(unlocks.BREED_UNLOCKS).length, 38, 'BREED_UNLOCKS deve cobrir todas as 38 raças');
+    assert.equal(data.STARTER_BREEDS.length, 16, 'Devem existir 16 raças iniciais no MR2 DX');
+    assert.equal(data.UNLOCKABLE_BREEDS.length, 22, 'Devem existir 22 raças desbloqueáveis no MR2 DX');
+
+    // Breeding (apenas combinações reais + variation_name oficial)
+    const sim = breeding.calc_all_combos('Tiger', 'Suezo', [150, 140, 220, 310, 260, 110], 'Zuum', 'Suezo', [200, 180, 170, 240, 220, 160]);
     assert.ok(sim.best_child && sim.children.length >= 4, 'calc_all_combos deve gerar filhotes');
+    assert.ok(sim.children.every(c => variations.hasValidCombo(c.main, c.sub)), 'Todos os filhotes devem ser combinações válidas do MR2');
+    assert.ok(sim.best_child.variation_name && sim.best_child.variation_name.length > 0, 'Filhote deve incluir variation_name');
     const diag = breeding.generate_diagnostic(sim.parent1, sim.parent2, sim.best_child);
     assert.ok(typeof diag.summary === 'string' && diag.summary.length > 0);
+
+    // Pai com variação secreta ??? não herda ??? para o filhote
+    const rareTiger = variations.RARES_BY_MAIN['Tiger'][0];
+    assert.ok(rareTiger && variations.isRareSubKey(rareTiger.subKey), 'Tiger deve possuir variação secreta ???');
+    const simRare = breeding.calc_all_combos('Tiger', rareTiger.subKey, rareTiger.baseline, 'Zuum', 'Zuum', [200, 180, 170, 240, 220, 160]);
+    assert.ok(simRare.children.length > 0, 'Cruza com pai ??? deve gerar filhotes válidos');
+    assert.ok(simRare.children.every(c => !variations.isRareSubKey(c.sub) && variations.hasValidCombo(c.main, c.sub)), 'Filhote nunca deve herdar sub ???');
 
     // Advisor
     const advPartners = advisor.findBestPartners({ main: 'Tiger', sub: 'Suezo', stats: [150, 140, 220, 310, 260, 110] }, { starterOnly: true, limit: 5 });
@@ -111,6 +140,17 @@ function verifyEngines() {
     });
     assert.ok(expSpeed.results.length > 0, 'exploreFromMonster (Speed) deve retornar resultados');
     assert.equal(expSpeed.breedRecommendations.length, 3, 'Deve retornar 3 recomendações de raças');
+
+    // Explorer — allowedBreeds customizado (Minhas Desbloqueadas) + pai raro
+    const expCustom = explorer.exploreFromMonster({ main: 'Tiger', sub: rareTiger.subKey, stats: [220, 260, 180, 420, 560, 150] }, {
+        mode: 'compare',
+        focusStats: [4],
+        allowedBreeds: ['Tiger', 'Suezo', 'Zuum', 'Pixie'],
+        purePartnersOnly: false,
+        limit: 8
+    });
+    assert.ok(expCustom.results.length > 0, 'exploreFromMonster com pai raro e allowedBreeds deve retornar resultados');
+    assert.ok(expCustom.results.every(r => ['Tiger', 'Suezo', 'Zuum', 'Pixie'].includes(r.p2Main) && ['Tiger', 'Suezo', 'Zuum', 'Pixie'].includes(r.p2Sub)), 'allowedBreeds deve restringir parceiros');
 
     for (const item of expSpeed.results) {
         assert.equal(item.raw.effort, 0, 'Cenário cru deve ter esforço 0');
@@ -162,17 +202,20 @@ function verifyEngines() {
     const tgtPreset = target.generateTargetPreset('Tiger', 'Suezo', 'balanced');
     const tgtPairs = target.findIdealParents('Tiger', 'Suezo', tgtPreset, { starterOnly: true, limit: 3 });
     assert.ok(tgtPairs.length > 0, 'findIdealParents deve retornar pares ideais');
+    const tgtRare = target.findIdealParents('Tiger', rareTiger.subKey, tgtPreset, { limit: 3 });
+    assert.equal(tgtRare.length, 0, 'findIdealParents deve retornar [] para variação ???');
 
-    // Compatibilidade Storage URL hash
+    // Compatibilidade Storage URL hash (incluindo variação rara ???)
     const hash = storage.encodeComboToHash({
-        p1: { name: 'Collie', main: 'Tiger', sub: 'Suezo', stats: [150, 140, 220, 310, 260, 110] },
-        p2: { name: 'Rex', main: 'Zuum', sub: 'Mocchi', stats: [200, 180, 170, 240, 220, 160] },
+        p1: { name: 'Collie', main: 'Tiger', sub: rareTiger.subKey, stats: [150, 140, 220, 310, 260, 110] },
+        p2: { name: 'Rex', main: 'Zuum', sub: 'Suezo', stats: [200, 180, 170, 240, 220, 160] },
         seasoning: 'TigerChip',
         goldenPeach: true,
         silverPeach: false
     });
     const decoded = storage.decodeComboFromHash(hash);
     assert.equal(decoded.p1.main, 'Tiger');
+    assert.equal(decoded.p1.sub, rareTiger.subKey);
     assert.equal(decoded.seasoning, 'TigerChip');
     assert.equal(decoded.goldenPeach, true);
 
