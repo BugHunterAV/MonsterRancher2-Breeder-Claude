@@ -374,6 +374,7 @@
         UI.bindExplorerDelegation();
         UI.bindTargetDelegation();
         UI.bindDexDelegation();
+        UI.bindCopilotEvents();
         UI.bindModalDelegations();
     }
 
@@ -459,7 +460,16 @@
         UI.hydrateStaticIcons();
         bindEvents();
         restoreInitialState();
+        UI.initCopilotUI();
         UI.renderDexActiveView();
         registerServiceWorker();
+
+        const params = new URLSearchParams(root.location.search || '');
+        if (params.get('tab') === 'copilot') {
+            switchTab('copilot');
+        }
+        if (params.get('autoconnect') === '1') {
+            UI.connectCopilotWebSocket(false);
+        }
     });
 })(window);

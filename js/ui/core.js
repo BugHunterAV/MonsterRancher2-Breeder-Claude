@@ -49,6 +49,20 @@
             modalVarKey: 'Tiger|Tiger',
             modalTab: 'variations',
             modalVarSort: 'default'
+        },
+        copilot: {
+            connectionType: 'idle', // 'idle' | 'connecting' | 'live' | 'save_watch' | 'mock'
+            wsUrl: 'ws://127.0.0.1:8765/ws',
+            spoilerMode: 'trainer', // 'trainer' | 'minmax'
+            goalMode: 'competitive', // 'competitive' | 'breeding'
+            secondScreen: false,
+            mockScenario: 'prime_healthy',
+            breedingTarget: { childMain: 'Tiger', childSub: 'Suezo' },
+            snapshot: null,
+            lastEvaluation: null,
+            saveWatchFolderName: '',
+            saveWatchFileName: '',
+            saveWatchMonsters: []
         }
     };
 

@@ -149,7 +149,7 @@ h3 {
     max-width: 1220px;
     margin: 12px auto 0;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 8px;
 }
 
@@ -237,6 +237,31 @@ h3 {
 }
 
 .guide-card.collapsed { display: none; }
+
+/* ==================== MODO SEGUNDA TELA ==================== */
+
+body.second-screen-mode .brand-sub,
+body.second-screen-mode .tab-desc,
+body.second-screen-mode #quick-guide {
+    display: none !important;
+}
+
+body.second-screen-mode .topbar {
+    padding: 8px 14px 0;
+}
+
+body.second-screen-mode .mode-tabs {
+    margin-top: 8px;
+}
+
+body.second-screen-mode .tab-btn {
+    padding: 6px 10px 8px;
+}
+
+body.second-screen-mode .page-shell {
+    max-width: 1400px;
+    padding: 12px 14px 36px;
+}
 
 .guide-head {
     display: flex;

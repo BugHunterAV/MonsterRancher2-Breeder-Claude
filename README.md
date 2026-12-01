@@ -40,19 +40,34 @@ Compatível com **Vercel**, **GitHub Pages** ou qualquer host estático. Em HTTP
   - **Ranking Global das 415 Variações** com ordenação por Total Base, Ganhos, Longevidade, Guts ou atributo individual.
   - **Curva de Crescimento SVG** e **Barra de Natureza** no modal de detalhes.
   - **Comparador Lado a Lado** para confrontar quaisquer 2 variações e enviá-las direto para a Calculadora.
-- **Geladeira Virtual, `.sav` e Tema Claro/Escuro:**
+- **Geladeira Virtual, Saves DX e Tema Claro/Escuro:**
   - Busca, notas, tags e edição inline na Geladeira (`localStorage`), com backup unificado em JSON (monstros + desbloqueios) e links compartilháveis (`#combo=...`).
-  - Leitura local de arquivos `.sav` do MR2 DX com opção de **importar todos os monstros encontrados para a Geladeira** de uma vez.
+  - Leitura local de arquivos de save do MR2 DX (`BISLPS-*` e `.sav`) usando o mapa oficial `MonsterGenus` e decodificação de texto do MR2, com opção de **importar todos os monstros encontrados para a Geladeira** de uma vez.
   - Alternância entre **Tema Escuro (Studio)** e **Tema Claro**.
+- **Copiloto Live & Segunda Tela (`MR2 DX Steam`):**
+  - **Ponte Local Read-Only (`bridge/copiloto.bat`):** script 100% em Python padrão (sem instalações extras) que lê `MF2.exe` apenas em modo leitura (`PROCESS_VM_READ`) e envia os dados em tempo real via WebSocket para o navegador na sua segunda tela. Caso o Python não esteja instalado em outro PC, o `.bat` avisa e oferece instalação automática via `winget`.
+  - **Vigiar Pasta de Save (sem Python):** no Chrome/Edge, selecione `Documentos\KoeiTecmo\mfdx_en\` uma vez para atualizar automaticamente a cada save/autosave.
+  - **Motor Não-Linear ("GPS de Treino"):** recalcula a melhor jogada semana a semana com base em Fadiga, Estresse, Índice de Vida (`LI = Stress x 2 + Fatigue`), Estágio (`Prime`, janela de *Golden/Silver Peach* e *Errantry*), orçamento, gostos ocultos (`ItemDislike`) e alinhamento genético para cruza (avisando quando congelar).
+  - **Treinador vs Min-Max:** alterne entre o **Modo Treinador (Sem Spoilers)** e o **Modo Min-Max (Raio-X completo)**, além de **Modo Segunda Tela** compacto e 5 cenários Demo para testar sem o jogo aberto.
+
+---
+
+## Como usar o Copiloto Live em outro PC (Windows / Steam)
+
+1. Baixe/clone este repositório no PC onde o **Monster Rancher 1 & 2 DX** está instalado.
+2. Execute `bridge/copiloto.bat` (ou use **Vigiar Pasta Save** na aba *Copiloto Live* se preferir não usar Python).
+3. Para testar sem o jogo instalado, abra `bridge/copiloto_demo.bat` ou escolha um cenário em **Demo sem jogo** na aba *Copiloto Live*.
+4. Consulte [bridge/README_COPILOTO.md](bridge/README_COPILOTO.md) para detalhes completos.
 
 ---
 
 ## Verificação automatizada
 
-Execute a suíte de verificação com Node.js:
+Execute as suítes de verificação (Node.js + Python):
 
 ```bash
 node scripts/verify.mjs
+python bridge/test_bridge.py
 ```
 
 ---

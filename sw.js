@@ -1,34 +1,36 @@
 // sw.js — Service Worker para funcionamento 100% offline do MR2 Breeder DX
-const CACHE_NAME = 'mr2-breeder-v32';
+const CACHE_NAME = 'mr2-breeder-v33';
 
 const CORE_ASSETS = [
     './',
     './index.html',
     './manifest.webmanifest',
     './assets/favicon.svg',
-    './vendor/chart.umd.min.js',
-    './css/tokens.css?v=32',
-    './css/base.css?v=32',
-    './css/components.css?v=32',
-    './css/views.css?v=32',
-    './js/variations_data.js?v=32',
-    './js/unlocks_data.js?v=32',
-    './js/data.js?v=32',
-    './js/icons.js?v=32',
-    './js/breeding.js?v=32',
-    './js/advisor.js?v=32',
-    './js/explorer.js?v=32',
-    './js/target.js?v=32',
-    './js/save_parser.js?v=32',
-    './js/storage.js?v=32',
-    './js/ui/core.js?v=32',
-    './js/ui/forms.js?v=32',
-    './js/ui/calculator_ui.js?v=32',
-    './js/ui/explorer_ui.js?v=32',
-    './js/ui/target_ui.js?v=32',
-    './js/ui/dex_ui.js?v=32',
-    './js/ui/modals.js?v=32',
-    './js/ui/app.js?v=32'
+    './vendor/chart.umd.min.js?v=33',
+    './css/tokens.css?v=33',
+    './css/base.css?v=33',
+    './css/components.css?v=33',
+    './css/views.css?v=33',
+    './js/variations_data.js?v=33',
+    './js/unlocks_data.js?v=33',
+    './js/data.js?v=33',
+    './js/icons.js?v=33',
+    './js/breeding.js?v=33',
+    './js/advisor.js?v=33',
+    './js/explorer.js?v=33',
+    './js/target.js?v=33',
+    './js/copilot.js?v=33',
+    './js/save_parser.js?v=33',
+    './js/storage.js?v=33',
+    './js/ui/core.js?v=33',
+    './js/ui/forms.js?v=33',
+    './js/ui/calculator_ui.js?v=33',
+    './js/ui/explorer_ui.js?v=33',
+    './js/ui/target_ui.js?v=33',
+    './js/ui/dex_ui.js?v=33',
+    './js/ui/copilot_ui.js?v=33',
+    './js/ui/modals.js?v=33',
+    './js/ui/app.js?v=33'
 ];
 
 self.addEventListener('install', event => {
@@ -55,6 +57,7 @@ self.addEventListener('fetch', event => {
 
     const url = new URL(req.url);
     if (url.origin !== self.location.origin) return;
+    if (url.pathname.startsWith('/api/') || url.pathname === '/ws') return;
 
     event.respondWith(
         caches.match(req).then(cached => {

@@ -97,7 +97,15 @@
         radar: (s = 15) => svg('<polygon points="12 2 21 8.5 17.5 19.5 6.5 19.5 3 8.5"/><polygon points="12 7 16.5 10.5 14.5 16 9.5 16 7.5 10.5"/>', s),
         minus: (s = 14) => svg('<line x1="5" y1="12" x2="19" y2="12"/>', s),
         tag: (s = 13) => svg('<path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>', s),
-        arrowUp: (s = 14) => svg('<line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>', s)
+        arrowUp: (s = 14) => svg('<line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>', s),
+        activity: (s = 16) => svg('<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>', s),
+        monitor: (s = 16) => svg('<rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>', s),
+        folder: (s = 16) => svg('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>', s),
+        shield: (s = 16) => svg('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>', s),
+        alertTriangle: (s = 16) => svg('<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>', s),
+        play: (s = 15) => svg('<polygon points="5 3 19 12 5 21 5 3"/>', s),
+        wifi: (s = 15) => svg('<path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/>', s),
+        refresh: (s = 15) => svg('<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>', s)
     };
 
     if (typeof module !== 'undefined' && module.exports) {

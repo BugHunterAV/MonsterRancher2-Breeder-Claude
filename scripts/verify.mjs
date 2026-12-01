@@ -18,6 +18,7 @@ const breeding = require('../js/breeding.js');
 const advisor = require('../js/advisor.js');
 const explorer = require('../js/explorer.js');
 const target = require('../js/target.js');
+const copilot = require('../js/copilot.js');
 const saveParser = require('../js/save_parser.js');
 const storage = require('../js/storage.js');
 
@@ -138,6 +139,45 @@ async function verifyCssTokensAndUnlockConsistency() {
 }
 
 function verifySaveParser() {
+    // 1. Bloco nativo MR2 DX (offsets reais + nome codificado MR2)
+    const dxBuf = new ArrayBuffer(0x400);
+    const dxBytes = new Uint8Array(dxBuf);
+    const dxView = new DataView(dxBuf);
+    const base = 0x40;
+
+    dxView.setUint16(base + 0x00, 128, true); // Age
+    dxBytes[base + 0x04] = 11; // Tiger
+    dxBytes[base + 0x08] = 23; // Suezo
+    // RAM order: LIF, POW, DEF, SKI, SPD, INT
+    [250, 210, 160, 520, 410, 390].forEach((val, idx) => dxView.setUint16(base + 0x0C + idx * 2, val, true));
+    dxView.setUint16(base + 0x1C, 190, true); // Lifespan
+    dxView.setUint16(base + 0x1E, 320, true); // InitialLifespan
+    dxBytes[base + 0x23] = 24; // Fatigue
+    dxView.setInt8(base + 0x27, 14); // Stress
+    [1, 3, 1, 4, 2, 0].forEach((g, idx) => { dxBytes[base + 0x2C + idx] = g; }); // POW, INT, LIF, SKI, SPD, DEF
+    dxBytes[base + 0xB2] = 1; // UsedPeachGold
+    dxBytes[base + 0x108] = 5; // ItemDislike = Tablets
+    // Nome MR2 encoded: "Collie"
+    const mr2Name = [0xB5, 0x02, 0xB5, 0x28, 0xB5, 0x25, 0xB5, 0x25, 0xB5, 0x22, 0xB5, 0x1E, 0xFF];
+    mr2Name.forEach((b, i) => { dxBytes[base + 0x16C + i] = b; });
+    dxBytes[base + 0x18E] = 3; // Rank B
+    dxBytes[base + 0x18F] = 4; // LifeStage Prime
+    dxBytes[base + 0x190] = 2; // LifeType LateBloom
+
+    const parsedDx = saveParser.parseSaveBuffer(dxBuf);
+    assert.equal(parsedDx.length, 1, 'Scanner DX deve detectar bloco nativo');
+    assert.equal(parsedDx[0].name, 'Collie');
+    assert.equal(parsedDx[0].main, 'Tiger');
+    assert.equal(parsedDx[0].sub, 'Suezo');
+    assert.deepEqual(parsedDx[0].stats, [250, 210, 390, 520, 410, 160]);
+    assert.deepEqual(parsedDx[0].growthRates, [2, 2, 4, 5, 3, 1]);
+    assert.equal(parsedDx[0].fatigue, 24);
+    assert.equal(parsedDx[0].stress, 14);
+    assert.equal(parsedDx[0].usedPeachGold, true);
+    assert.equal(parsedDx[0].itemDislike, 5);
+    assert.equal(parsedDx[0].source, 'dx_struct');
+
+    // 2. Fallback legado 0x200 + deduplicacao usando IDs oficiais (11=Tiger, 23=Suezo, 8=Zuum, 25=Mocchi)
     const buf = new ArrayBuffer(0x500);
     const bytes = new Uint8Array(buf);
     const view = new DataView(buf);
@@ -149,7 +189,7 @@ function verifySaveParser() {
         stats.forEach((val, idx) => view.setUint16(offset + 0x20 + idx * 2, val, true));
     };
 
-    writeMonster(0x000, 'Collie', 11, 13, [220, 260, 180, 420, 560, 150]); // Tiger / Suezo
+    writeMonster(0x000, 'Collie', 11, 23, [220, 260, 180, 420, 560, 150]); // Tiger / Suezo
     writeMonster(0x200, 'Rex', 8, 8, [300, 320, 210, 340, 290, 280]);     // Zuum / Zuum
     writeMonster(0x400, 'Rex', 8, 8, [300, 320, 210, 340, 290, 280]);     // Duplicado
 
@@ -162,20 +202,20 @@ function verifySaveParser() {
     assert.equal(parsed[1].main, 'Zuum');
     assert.equal(parsed[1].sub, 'Zuum');
 
-    // Testa fallback 0x10 offset
+    // 3. Fallback 0x10 offset
     const fallbackBuf = new ArrayBuffer(0x100);
     const fBytes = new Uint8Array(fallbackBuf);
     const fView = new DataView(fallbackBuf);
     const name = 'Mocchi';
     for (let i = 0; i < name.length; i++) fBytes[0x30 + i] = name.charCodeAt(i);
-    fBytes[0x30 + 0x10] = 40;
-    fBytes[0x30 + 0x11] = 40;
+    fBytes[0x30 + 0x10] = 25;
+    fBytes[0x30 + 0x11] = 25;
     [150, 140, 130, 160, 120, 150].forEach((v, idx) => fView.setUint16(0x30 + 0x20 + idx * 2, v, true));
     const parsedFallback = saveParser.parseSaveBuffer(fallbackBuf);
     assert.equal(parsedFallback.length, 1);
     assert.equal(parsedFallback[0].main, 'Mocchi');
 
-    console.log('PASS: save_parser.js validado (alinhamento 0x200, fallback 0x10 e deduplicação).');
+    console.log('PASS: save_parser.js validado (struct DX real + CharMap + fallback 0x200/0x10 + deduplicacao).');
 }
 
 function verifyStorage() {
@@ -247,7 +287,7 @@ function verifyEngines() {
     for (let i = 0; i < 6; i++) {
         assert.ok(icons.stat(i).includes('<svg'), `Icons.stat(${i}) deve retornar SVG`);
     }
-    ['brandDisc', 'dadgeEmblem', 'unlock', 'list', 'key', 'award', 'sun', 'moon', 'scale', 'layers', 'table', 'radar', 'tag', 'arrowUp'].forEach(fn => {
+    ['brandDisc', 'dadgeEmblem', 'unlock', 'list', 'key', 'award', 'sun', 'moon', 'scale', 'layers', 'table', 'radar', 'tag', 'arrowUp', 'activity', 'monitor', 'folder', 'shield', 'alertTriangle', 'play', 'wifi', 'refresh'].forEach(fn => {
         assert.ok(icons[fn]().includes('<svg'), `Icons.${fn}() deve retornar SVG`);
     });
 
@@ -338,6 +378,67 @@ function verifyEngines() {
     console.log(`PASS: Motores validados (Explorer híbrido em ${elapsedMs.toFixed(1)}ms).`);
 }
 
+function verifyCopilotEngine() {
+    // 1. Lifespan Index (LI) faixas oficiais
+    assert.equal(copilot.calcLifespanIndex(29, 20).extraWeeksLost, 0);
+    assert.equal(copilot.calcLifespanIndex(30, 20).extraWeeksLost, 1);
+    assert.equal(copilot.calcLifespanIndex(25, 40).extraWeeksLost, 2);
+    assert.equal(copilot.calcLifespanIndex(20, 60).extraWeeksLost, 3);
+    assert.equal(copilot.calcLifespanIndex(0, 140).extraWeeksLost, 7);
+
+    // 2. Cenario Prime + Golden Peach
+    const primeSnap = copilot.buildMockSnapshot('prime_healthy');
+    const primeEval = copilot.evaluateCopilot(primeSnap, { spoilerMode: 'minmax', goalMode: 'competitive' });
+    assert.equal(primeEval.ready, true);
+    assert.equal(primeEval.mode, 'prime_push');
+    assert.ok(primeEval.alerts.some(a => a.title.includes('Golden Peach')), 'Deve alertar sobre Golden Peach no Prime');
+    assert.equal(primeEval.projection.length, 3);
+    assert.equal(primeEval.metrics.visible, true);
+
+    // 3. Modo Treinador esconde numeros internos exatos
+    const trainerEval = copilot.evaluateCopilot(primeSnap, { spoilerMode: 'trainer', goalMode: 'competitive' });
+    assert.equal(trainerEval.metrics.visible, false);
+    assert.equal(trainerEval.metrics.fatigue, undefined);
+    assert.equal(trainerEval.metrics.lifespan, undefined);
+
+    // 4. Pos-erro com sobrecarga -> Modo Recuperacao (Rest)
+    const overloadSnap = copilot.buildMockSnapshot('post_error_overload');
+    const overloadEval = copilot.evaluateCopilot(overloadSnap, { spoilerMode: 'minmax' });
+    assert.equal(overloadEval.mode, 'recovery');
+    assert.equal(overloadEval.recommendation.actionType, 'rest');
+
+    // 5. Monstro que odeia Tablets -> Alerta de dieta adaptada
+    const tabletsSnap = copilot.buildMockSnapshot('hates_tablets');
+    const tabletsEval = copilot.evaluateCopilot(tabletsSnap, { spoilerMode: 'minmax' });
+    assert.ok(tabletsEval.alerts.some(a => a.title.includes('Tablets')), 'Deve alertar quando monstro odeia Tablets');
+
+    // 6. Orcamento baixo -> Rota economica / Errantry
+    const lowGoldSnap = copilot.buildMockSnapshot('low_budget');
+    const lowGoldEval = copilot.evaluateCopilot(lowGoldSnap, { spoilerMode: 'trainer' });
+    assert.ok(lowGoldEval.alerts.some(a => a.title.includes('Orcamento')), 'Deve detectar orcamento baixo');
+    assert.notEqual(lowGoldEval.recommendation.actionType, 'hard');
+
+    // 7. Alinhamento para Cruza (breeding) + ponto de congelar 6/6
+    const breedSnap = copilot.buildMockSnapshot('breeding_align');
+    const breedEval = copilot.evaluateCopilot(breedSnap, {
+        goalMode: 'breeding',
+        breedingTarget: { childMain: 'Pixie', childSub: 'Dragon' }
+    });
+    assert.ok(breedEval.alignment && breedEval.alignment.matches >= 4);
+
+    const alignedSnap = copilot.buildMockSnapshot('breeding_align');
+    alignedSnap.monster.stats = [200, 300, 600, 500, 420, 120]; // INT > SKI > SPD > POW > LIF > DEF -> 6/6 Pixie/Dragon
+    const freezeEval = copilot.evaluateCopilot(alignedSnap, {
+        goalMode: 'breeding',
+        breedingTarget: { childMain: 'Pixie', childSub: 'Dragon' }
+    });
+    assert.equal(freezeEval.alignment.matches, 6);
+    assert.equal(freezeEval.mode, 'freeze_ready');
+    assert.equal(freezeEval.recommendation.actionType, 'freeze');
+
+    console.log('PASS: copilot.js validado (LI, Prime/Peach, Recuperacao, Gostos, Orcamento, Treinador vs Min-Max e Cruza 6/6).');
+}
+
 async function main() {
     await verifyAssets();
     await verifyJsSyntax();
@@ -346,6 +447,7 @@ async function main() {
     verifySaveParser();
     verifyStorage();
     verifyEngines();
+    verifyCopilotEngine();
     console.log('\nTODOS OS TESTES PASSARAM.');
 }
 

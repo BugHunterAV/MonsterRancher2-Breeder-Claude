@@ -16,7 +16,8 @@
         STATE: 'mr2_state_v2',
         FREEZER: 'mr2_freezer_v2',
         UNLOCKED: 'mr2_unlocked_v1',
-        THEME: 'mr2_theme_v1'
+        THEME: 'mr2_theme_v1',
+        COPILOT: 'mr2_copilot_v1'
     };
 
     function getStore() {
@@ -80,6 +81,22 @@
     function saveAppState(state) {
         if (!state || typeof state !== 'object') return false;
         return safeSetItem(STORAGE_KEYS.STATE, JSON.stringify(state));
+    }
+
+    function loadCopilotPrefs() {
+        const raw = safeGetItem(STORAGE_KEYS.COPILOT);
+        if (!raw) return null;
+        try {
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function saveCopilotPrefs(prefs) {
+        if (!prefs || typeof prefs !== 'object') return false;
+        return safeSetItem(STORAGE_KEYS.COPILOT, JSON.stringify(prefs));
     }
 
     function sanitizeMonster(m) {
@@ -365,6 +382,8 @@
         setTheme,
         loadAppState,
         saveAppState,
+        loadCopilotPrefs,
+        saveCopilotPrefs,
         getFreezer,
         saveToFreezer,
         updateFreezerMonster,
