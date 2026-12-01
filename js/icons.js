@@ -88,7 +88,16 @@
         unlock: (s = 13) => svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/>', s),
         list: (s = 15) => svg('<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/>', s),
         key: (s = 14) => svg('<circle cx="7.5" cy="15.5" r="4.5"/><path d="m11 12 9-9M17 6l2 2M15 8l2 2"/>', s),
-        award: (s = 14) => svg('<circle cx="12" cy="8" r="5.5"/><path d="M8.5 13.5 7 21l5-2.5L17 21l-1.5-7.5"/>', s)
+        award: (s = 14) => svg('<circle cx="12" cy="8" r="5.5"/><path d="M8.5 13.5 7 21l5-2.5L17 21l-1.5-7.5"/>', s),
+        sun: (s = 16) => svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>', s),
+        moon: (s = 16) => svg('<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>', s),
+        scale: (s = 15) => svg('<path d="M12 3v18M5 7h14M3 13l2-6 2 6a2.5 2.5 0 0 1-4 0zM17 13l2-6 2 6a2.5 2.5 0 0 1-4 0zM8 21h8"/>', s),
+        layers: (s = 15) => svg('<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/>', s),
+        table: (s = 15) => svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>', s),
+        radar: (s = 15) => svg('<polygon points="12 2 21 8.5 17.5 19.5 6.5 19.5 3 8.5"/><polygon points="12 7 16.5 10.5 14.5 16 9.5 16 7.5 10.5"/>', s),
+        minus: (s = 14) => svg('<line x1="5" y1="12" x2="19" y2="12"/>', s),
+        tag: (s = 13) => svg('<path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>', s),
+        arrowUp: (s = 14) => svg('<line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>', s)
     };
 
     if (typeof module !== 'undefined' && module.exports) {

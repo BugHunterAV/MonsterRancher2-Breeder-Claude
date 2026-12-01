@@ -16,12 +16,15 @@
         : root;
 
     const { VARIATIONS, hasValidCombo, isRareSubKey } = varRef;
-    const { GAIN_TO_MULT, MONSTER_DATA, BREED_LIST, STARTER_BREEDS } = dataRef;
+    const { GAIN_TO_MULT, MONSTER_DATA, BREED_LIST, STARTER_BREEDS, COMBINING_ITEMS } = dataRef;
     const {
         get_breed,
         get_combined_gains,
         get_combined_baseline,
         get_baseline_order,
+        calc_adjusted,
+        count_matches,
+        normalizeParentSub,
         calc_all_combos
     } = breedRef;
     const { computeMinimalStatsForOrder } = advRef;
@@ -79,6 +82,12 @@
 
         const starterOnly = Boolean(options.starterOnly);
         const limit = options.limit || 5;
+        const seasoning = typeof options.seasoning === 'string' ? options.seasoning : '';
+        const itemObj = (seasoning && COMBINING_ITEMS) ? COMBINING_ITEMS[seasoning] : null;
+        const chipBonus = [0, 0, 0, 0, 0, 0];
+        if (itemObj && itemObj.type === 'stat') {
+            chipBonus[itemObj.statIndex] = itemObj.bonus || 0;
+        }
 
         const cleanTarget = (tStats || [150,150,150,150,150,150]).map(v =>
             Math.max(1, Math.min(999, Math.floor(Number(v) || 0)))
@@ -91,9 +100,6 @@
         const pool = resolveAllowedPool(options);
         const poolSet = new Set(pool);
         const evalPoolSet = new Set([...pool, tgtMain, effTgtSub]);
-
-        const relevantCandidates = [];
-        const generalCandidates = [];
 
         const pairCandidates = [];
         if (Array.isArray(VARIATIONS) && VARIATIONS.length > 0) {
@@ -112,6 +118,109 @@
                 }
             }
         }
+
+        // Modo Pai 1 Travado: usuário já tem o Pai 1 e quer saber o melhor Pai 2
+        if (options.lockedParent1 && get_breed(options.lockedParent1.main)) {
+            const lp1Main = options.lockedParent1.main;
+            const lp1Sub = normalizeParentSub(lp1Main, options.lockedParent1.sub);
+            const lp1IsRare = Boolean(isRareSubKey && isRareSubKey(lp1Sub));
+            const lp1Stats = (options.lockedParent1.stats || [100,100,100,100,100,100]).map(v =>
+                Math.max(0, Math.min(999, Math.floor(Number(v) || 0)))
+            );
+            const lp1Slots = lp1IsRare ? [lp1Main] : (lp1Sub === lp1Main ? [lp1Main] : [lp1Main, lp1Sub]);
+            const lp1Calc = calc_adjusted(lp1Main, lp1Sub, lp1Stats);
+            const m1Approx = count_matches(lp1Calc.order_abbr, bl.order_abbr);
+
+            const lockedResults = [];
+            for (let i = 0; i < pairCandidates.length; i++) {
+                const [c2Main, c2Sub] = pairCandidates[i];
+                const isStarterP2 = Boolean(MONSTER_DATA[c2Main].starter && MONSTER_DATA[c2Sub].starter);
+                const inPoolP2 = poolSet.has(c2Main) && poolSet.has(c2Sub);
+
+                if (starterOnly && MONSTER_DATA[tgtMain].starter && MONSTER_DATA[effTgtSub].starter && !isStarterP2) continue;
+                if (Array.isArray(options?.allowedBreeds) && poolSet.has(tgtMain) && poolSet.has(effTgtSub) && !inPoolP2) continue;
+
+                const p2Slots = c2Main === c2Sub ? [c2Main] : [c2Main, c2Sub];
+                const canMakeChild =
+                    (lp1Slots.includes(tgtMain) && (lp1Slots.includes(effTgtSub) || p2Slots.includes(effTgtSub))) ||
+                    (p2Slots.includes(tgtMain) && (lp1Slots.includes(effTgtSub) || p2Slots.includes(effTgtSub)));
+                if (!canMakeChild) continue;
+
+                const minInfo2 = computeMinimalStatsForOrder(c2Main, c2Sub, childOrderIdx);
+                const approxTotal = m1Approx + minInfo2.matches;
+                const estFactor = (approxTotal / 24) + 0.10 + (approxTotal === 12 ? 0.04 : 0.02);
+
+                const p2Req = minInfo2.stats.slice();
+                for (let k = 0; k < 6; k++) {
+                    const need = Math.max(0, cleanTarget[k] - childBase[k] - chipBonus[k]);
+                    const reqSum = Math.ceil((need / estFactor) * 2);
+                    const neededP2 = Math.min(999, Math.max(p2Req[k], reqSum - lp1Stats[k]));
+                    p2Req[k] = neededP2;
+                }
+
+                const p2Final = scaleParentPreservingOrder(c2Main, c2Sub, minInfo2.stats, p2Req, childOrderIdx);
+                const sim = calc_all_combos(lp1Main, lp1Sub, lp1Stats, c2Main, c2Sub, p2Final, seasoning ? { seasoning } : {});
+                const childMatch = sim.children.find(ch => ch.main === tgtMain && ch.sub === effTgtSub);
+                if (!childMatch) continue;
+
+                let deficit = 0;
+                for (let k = 0; k < 6; k++) {
+                    if (childMatch.predicted_stats[k] < cleanTarget[k]) {
+                        deficit += (cleanTarget[k] - childMatch.predicted_stats[k]);
+                    }
+                }
+
+                const p2Base = get_combined_baseline(c2Main, c2Sub);
+                let p2Effort = 0;
+                let p2Total = 0;
+                const p1Total = lp1Stats.reduce((a, b) => a + b, 0);
+                for (let k = 0; k < 6; k++) {
+                    p2Effort += Math.max(0, p2Final[k] - p2Base[k]);
+                    p2Total += p2Final[k];
+                }
+
+                lockedResults.push({
+                    lockedP1: true,
+                    p1M: lp1Main,
+                    p1S: lp1Sub,
+                    p1Stats: lp1Stats.slice(),
+                    p1Effort: 0,
+                    p1Total,
+                    p1AOrder: sim.parent1.order,
+                    m1: childMatch.matches_p1,
+
+                    p2M: c2Main,
+                    p2S: c2Sub,
+                    p2Stats: p2Final,
+                    p2Effort,
+                    p2Total,
+                    p2AOrder: sim.parent2.order,
+                    m2: childMatch.matches_p2,
+
+                    totalEffort: p2Effort,
+                    totalPoints: p1Total + p2Total,
+                    totalMatches: childMatch.total_matches,
+                    predictedChildStats: childMatch.predicted_stats,
+                    childLifespan: childMatch.lifespan,
+                    childChance: childMatch.chance,
+                    deficit
+                });
+            }
+
+            lockedResults.sort((a, b) => {
+                const aOk = a.deficit <= 30 ? 0 : 1;
+                const bOk = b.deficit <= 30 ? 0 : 1;
+                if (aOk !== bOk) return aOk - bOk;
+                if (b.totalMatches !== a.totalMatches) return b.totalMatches - a.totalMatches;
+                if (a.deficit !== b.deficit) return a.deficit - b.deficit;
+                return a.totalEffort - b.totalEffort;
+            });
+
+            return lockedResults.slice(0, limit);
+        }
+
+        const relevantCandidates = [];
+        const generalCandidates = [];
 
         for (let i = 0; i < pairCandidates.length; i++) {
             const [m, s] = pairCandidates[i];
@@ -182,7 +291,7 @@
                 const p2Req = c2.minInfo.stats.slice();
 
                 for (let k = 0; k < 6; k++) {
-                    const need = Math.max(0, cleanTarget[k] - childBase[k]);
+                    const need = Math.max(0, cleanTarget[k] - childBase[k] - chipBonus[k]);
                     const reqSum = Math.ceil((need / estFactor) * 2);
 
                     if (p1Req[k] + p2Req[k] < reqSum) {
@@ -204,7 +313,7 @@
                 const p1Final = scaleParentPreservingOrder(c1.main, c1.sub, c1.minInfo.stats, p1Req, childOrderIdx);
                 const p2Final = scaleParentPreservingOrder(c2.main, c2.sub, c2.minInfo.stats, p2Req, childOrderIdx);
 
-                const sim = calc_all_combos(c1.main, c1.sub, p1Final, c2.main, c2.sub, p2Final);
+                const sim = calc_all_combos(c1.main, c1.sub, p1Final, c2.main, c2.sub, p2Final, seasoning ? { seasoning } : {});
                 const childMatch = sim.children.find(ch => ch.main === tgtMain && ch.sub === effTgtSub);
                 if (!childMatch) continue;
 

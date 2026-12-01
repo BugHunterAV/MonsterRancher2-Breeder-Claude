@@ -24,7 +24,7 @@
             itemKey: null,
             itemName: null,
             where: "Shrine (Town)",
-            tip: "Excelente base física com alta vida (500 sem base pura)."
+            tip: "Excelente base física com alta vida (400 sem base pura)."
         },
         "Arrow Head": {
             starter: true,
@@ -46,7 +46,7 @@
             itemKey: null,
             itemName: null,
             where: "Shrine (Town)",
-            tip: "Longevidade alta (500 sem) e ótimo utilitário de Vida/Skill."
+            tip: "Longevidade alta (400 sem) e ótimo utilitário de Vida/Skill."
         },
         "Gaboo": {
             starter: true,

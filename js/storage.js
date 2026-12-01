@@ -15,12 +15,21 @@
     const STORAGE_KEYS = {
         STATE: 'mr2_state_v2',
         FREEZER: 'mr2_freezer_v2',
-        UNLOCKED: 'mr2_unlocked_v1'
+        UNLOCKED: 'mr2_unlocked_v1',
+        THEME: 'mr2_theme_v1'
     };
+
+    function getStore() {
+        if (root && root.localStorage) return root.localStorage;
+        if (typeof window !== 'undefined' && window.localStorage) return window.localStorage;
+        if (typeof localStorage !== 'undefined') return localStorage;
+        return null;
+    }
 
     function safeGetItem(key) {
         try {
-            return window.localStorage.getItem(key);
+            const store = getStore();
+            return store ? store.getItem(key) : null;
         } catch (_) {
             return null;
         }
@@ -28,11 +37,24 @@
 
     function safeSetItem(key, value) {
         try {
-            window.localStorage.setItem(key, value);
+            const store = getStore();
+            if (!store) return false;
+            store.setItem(key, value);
             return true;
         } catch (_) {
             return false;
         }
+    }
+
+    function getTheme() {
+        const val = safeGetItem(STORAGE_KEYS.THEME);
+        return val === 'light' ? 'light' : 'dark';
+    }
+
+    function setTheme(theme) {
+        const clean = theme === 'light' ? 'light' : 'dark';
+        safeSetItem(STORAGE_KEYS.THEME, clean);
+        return clean;
     }
 
     function resolveSubBreed(main, sub) {
@@ -69,6 +91,10 @@
         const rawStats = Array.isArray(m.stats) && m.stats.length === 6 ? m.stats : fallbackBase;
         const stats = rawStats.map(vStat => Math.max(0, Math.min(999, Math.floor(Number(vStat) || 0))));
         const name = (typeof m.name === 'string' && m.name.trim()) ? m.name.trim().slice(0, 24) : m.main;
+        const note = typeof m.note === 'string' ? m.note.trim().slice(0, 80) : '';
+        const tags = Array.isArray(m.tags)
+            ? Array.from(new Set(m.tags.map(t => String(t || '').trim().slice(0, 18)).filter(Boolean))).slice(0, 4)
+            : [];
 
         return {
             id: m.id || `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -76,6 +102,8 @@
             main: m.main,
             sub,
             stats,
+            note,
+            tags,
             createdAt: m.createdAt || new Date().toISOString()
         };
     }
@@ -105,6 +133,45 @@
         return clean;
     }
 
+    function updateFreezerMonster(id, patch) {
+        if (!id || !patch || typeof patch !== 'object') return null;
+        const list = getFreezer();
+        const idx = list.findIndex(item => item.id === id);
+        if (idx < 0) return null;
+        const current = list[idx];
+        const merged = sanitizeMonster({
+            ...current,
+            ...patch,
+            id: current.id,
+            createdAt: current.createdAt
+        });
+        if (!merged) return null;
+        list[idx] = merged;
+        saveFreezerList(list);
+        return merged;
+    }
+
+    function addManyToFreezer(monsters) {
+        if (!Array.isArray(monsters)) return { added: 0, total: getFreezer().length };
+        const existing = getFreezer();
+        const existingSigs = new Set(existing.map(m => `${m.name}|${m.main}|${m.sub}|${m.stats.join(',')}`));
+        let added = 0;
+
+        for (let i = monsters.length - 1; i >= 0; i--) {
+            const clean = sanitizeMonster({ ...monsters[i], id: undefined });
+            if (!clean) continue;
+            const sig = `${clean.name}|${clean.main}|${clean.sub}|${clean.stats.join(',')}`;
+            if (!existingSigs.has(sig)) {
+                existing.unshift(clean);
+                existingSigs.add(sig);
+                added++;
+            }
+        }
+
+        if (added > 0) saveFreezerList(existing);
+        return { added, total: existing.length };
+    }
+
     function deleteFromFreezer(id) {
         const list = getFreezer().filter(item => item.id !== id);
         saveFreezerList(list);
@@ -115,8 +182,9 @@
         const list = getFreezer();
         return JSON.stringify({
             app: 'MR2 Breeder',
-            version: 2,
+            version: 3,
             exportedAt: new Date().toISOString(),
+            unlockedBreeds: getUnlockedBreeds(),
             monsters: list
         }, null, 2);
     }
@@ -144,7 +212,15 @@
         });
 
         saveFreezerList(existing);
-        return { added, total: existing.length };
+
+        let unlockedAdded = 0;
+        if (parsed && Array.isArray(parsed.unlockedBreeds)) {
+            const before = new Set(getUnlockedBreeds());
+            const merged = saveUnlockedBreeds([...before, ...parsed.unlockedBreeds]);
+            unlockedAdded = Math.max(0, merged.length - before.size);
+        }
+
+        return { added, total: existing.length, unlockedAdded };
     }
 
     // ==================== PROGRESSO DE RAÇAS DESBLOQUEADAS ====================
@@ -285,10 +361,14 @@
 
     const STORAGE_EXPORTS = {
         STORAGE_KEYS,
+        getTheme,
+        setTheme,
         loadAppState,
         saveAppState,
         getFreezer,
         saveToFreezer,
+        updateFreezerMonster,
+        addManyToFreezer,
         deleteFromFreezer,
         exportFreezerJSON,
         importFreezerJSON,

@@ -3,14 +3,24 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#090d16">
+    <meta name="description" content="Calculadora de combinações, Explorador de 1 Monstro, Planejador Reverso e Catálogo das 415 variações de Monster Rancher 2 DX.">
+    <meta property="og:title" content="MR2 Breeder — Calculadora, Explorador e Guia de Cruzas">
+    <meta property="og:description" content="Simule cruzas com precisão matemática do MR2 DX, explore parceiros, planeje filhotes e compare as 415 variações oficiais.">
+    <meta property="og:type" content="website">
     <title>MR2 Breeder — Calculadora, Explorador e Guia de Cruzas (Monster Rancher 2 DX)</title>
 
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+    <link rel="manifest" href="manifest.webmanifest">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script src="vendor/chart.umd.min.js?v=32"></script>
 
-    <link rel="stylesheet" href="css/style.css?v=30">
+    <link rel="stylesheet" href="css/tokens.css?v=32">
+    <link rel="stylesheet" href="css/base.css?v=32">
+    <link rel="stylesheet" href="css/components.css?v=32">
+    <link rel="stylesheet" href="css/views.css?v=32">
 </head>
 <body>
 
@@ -39,32 +49,35 @@
                 <span class="btn-icon" data-ui-icon="book"></span>
                 <span>Como Funciona</span>
             </button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-theme" aria-label="Alternar tema claro/escuro" title="Alternar tema claro/escuro">
+                <span class="btn-icon" id="theme-icon-slot" data-ui-icon="sun"></span>
+            </button>
         </div>
     </div>
 
-    <nav class="mode-tabs" aria-label="Modos da calculadora">
-        <button type="button" class="tab-btn active" data-tab="calculator">
+    <nav class="mode-tabs" role="tablist" aria-label="Modos da calculadora">
+        <button type="button" class="tab-btn active" role="tab" aria-selected="true" aria-controls="tab-calculator" data-tab="calculator">
             <span class="tab-title">
                 <span class="btn-icon" data-ui-icon="combine"></span>
                 <span>Simular Cruza</span>
             </span>
             <span class="tab-desc">Tenho 2 monstros e quero ver o filhote</span>
         </button>
-        <button type="button" class="tab-btn" data-tab="explorer">
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-explorer" data-tab="explorer">
             <span class="tab-title">
                 <span class="btn-icon" data-ui-icon="compass"></span>
                 <span>Explorar com 1 Monstro</span>
             </span>
             <span class="tab-desc">Tenho 1 monstro treinado e busco o melhor par</span>
         </button>
-        <button type="button" class="tab-btn" data-tab="target">
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-target" data-tab="target">
             <span class="tab-title">
                 <span class="btn-icon" data-ui-icon="target"></span>
                 <span>Planejar Filhote</span>
             </span>
             <span class="tab-desc">Quero criar uma raça específica</span>
         </button>
-        <button type="button" class="tab-btn" data-tab="dex">
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-dex" data-tab="dex">
             <span class="tab-title">
                 <span class="btn-icon" data-ui-icon="grid"></span>
                 <span>Catálogo de Raças</span>
@@ -110,10 +123,10 @@
     </section>
 
     <!-- ==================== ABA 1: SIMULAR CRUZA ==================== -->
-    <main id="tab-calculator" class="tab-content active">
+    <main id="tab-calculator" class="tab-content active" role="tabpanel">
         <div class="parents-grid">
             <!-- PAI 1 -->
-            <section class="panel parent-panel" aria-label="Pai 1">
+            <section class="panel parent-panel" id="parent-panel-1" aria-label="Pai 1">
                 <div class="panel-head">
                     <div class="panel-identity">
                         <button type="button" class="avatar-trigger" id="p1-avatar-btn" title="Clique para escolher a raça visualmente">
@@ -128,6 +141,11 @@
                         </div>
                     </div>
                     <div class="panel-head-actions">
+                        <label class="btn btn-ghost btn-xs sav-btn-label" title="Importar ou arrastar arquivo .sav para este card">
+                            <span class="btn-icon" data-ui-icon="upload"></span>
+                            <span>.sav</span>
+                            <input type="file" id="save-input1" accept=".sav" hidden>
+                        </label>
                         <button type="button" class="btn btn-ghost btn-xs" id="p1-open-picker" title="Abrir galeria visual de raças">
                             <span class="btn-icon" data-ui-icon="grid"></span>
                             <span>Galeria</span>
@@ -139,25 +157,20 @@
                     </div>
                 </div>
 
-                <label class="drop-zone" id="drop-zone-1">
-                    <span class="btn-icon" data-ui-icon="upload"></span>
-                    <span>Importar do arquivo <code>.sav</code> (clique ou arraste)</span>
-                    <input type="file" id="save-input1" accept=".sav" hidden>
-                </label>
-
-                <div class="field-group">
-                    <label for="p1-name">Nome do Monstro <span class="opt-label">(opcional)</span></label>
-                    <input type="text" id="p1-name" placeholder="Ex: Collie" maxlength="24">
-                </div>
-
-                <div class="field-group">
-                    <label for="p1-search">Filtrar Raça ou Variação <span class="hint-inline">Ex: Mono Eyed, White Hound</span></label>
-                    <div class="search-wrap">
-                        <span class="search-ico" data-ui-icon="search"></span>
-                        <input type="search" id="p1-search" class="search-input" placeholder="Buscar raça ou variação (ex: Tiger, Mono Eyed)...">
+                <div class="parent-top-fields">
+                    <div class="field-group">
+                        <label for="p1-name">Nome <span class="opt-label">(opcional)</span></label>
+                        <input type="text" id="p1-name" placeholder="Ex: Collie" maxlength="24">
                     </div>
-                    <div class="var-quick-hits" id="p1-var-hits"></div>
+                    <div class="field-group">
+                        <label for="p1-search">Filtrar Raça / Variação</label>
+                        <div class="search-wrap">
+                            <span class="search-ico" data-ui-icon="search"></span>
+                            <input type="search" id="p1-search" class="search-input" placeholder="Ex: Tiger, Mono Eyed...">
+                        </div>
+                    </div>
                 </div>
+                <div class="var-quick-hits" id="p1-var-hits"></div>
 
                 <div class="breed-row">
                     <div class="field-group">
@@ -180,34 +193,70 @@
 
                 <div class="stats-grid">
                     <div class="stat-box">
-                        <label for="p1-life"><span class="stat-ico" data-stat-icon="0"></span> Life</label>
+                        <div class="stat-box-head">
+                            <label for="p1-life"><span class="stat-ico" data-stat-icon="0"></span> Life</label>
+                            <div class="stat-steppers">
+                                <button type="button" class="step-mini-btn" data-step-target="p1-life" data-step="-50" title="Diminuir 50">-50</button>
+                                <button type="button" class="step-mini-btn" data-step-target="p1-life" data-step="50" title="Aumentar 50">+50</button>
+                            </div>
+                        </div>
                         <input type="number" id="p1-life" min="0" max="999">
-                        <div class="stat-bar"><div class="stat-bar-fill c-life" id="p1-life-bar"></div></div>
+                        <input type="range" class="stat-slider c-life" id="p1-life-slider" min="0" max="999" aria-label="Slider Life Pai 1">
                     </div>
                     <div class="stat-box">
-                        <label for="p1-pow"><span class="stat-ico" data-stat-icon="1"></span> Power</label>
+                        <div class="stat-box-head">
+                            <label for="p1-pow"><span class="stat-ico" data-stat-icon="1"></span> Power</label>
+                            <div class="stat-steppers">
+                                <button type="button" class="step-mini-btn" data-step-target="p1-pow" data-step="-50" title="Diminuir 50">-50</button>
+                                <button type="button" class="step-mini-btn" data-step-target="p1-pow" data-step="50" title="Aumentar 50">+50</button>
+                            </div>
+                        </div>
                         <input type="number" id="p1-pow" min="0" max="999">
-                        <div class="stat-bar"><div class="stat-bar-fill c-pow" id="p1-pow-bar"></div></div>
+                        <input type="range" class="stat-slider c-pow" id="p1-pow-slider" min="0" max="999" aria-label="Slider Power Pai 1">
                     </div>
                     <div class="stat-box">
-                        <label for="p1-int"><span class="stat-ico" data-stat-icon="2"></span> Intel</label>
+                        <div class="stat-box-head">
+                            <label for="p1-int"><span class="stat-ico" data-stat-icon="2"></span> Intel</label>
+                            <div class="stat-steppers">
+                                <button type="button" class="step-mini-btn" data-step-target="p1-int" data-step="-50" title="Diminuir 50">-50</button>
+                                <button type="button" class="step-mini-btn" data-step-target="p1-int" data-step="50" title="Aumentar 50">+50</button>
+                            </div>
+                        </div>
                         <input type="number" id="p1-int" min="0" max="999">
-                        <div class="stat-bar"><div class="stat-bar-fill c-int" id="p1-int-bar"></div></div>
+                        <input type="range" class="stat-slider c-int" id="p1-int-slider" min="0" max="999" aria-label="Slider Intel Pai 1">
                     </div>
                     <div class="stat-box">
-                        <label for="p1-skl"><span class="stat-ico" data-stat-icon="3"></span> Skill</label>
+                        <div class="stat-box-head">
+                            <label for="p1-skl"><span class="stat-ico" data-stat-icon="3"></span> Skill</label>
+                            <div class="stat-steppers">
+                                <button type="button" class="step-mini-btn" data-step-target="p1-skl" data-step="-50" title="Diminuir 50">-50</button>
+                                <button type="button" class="step-mini-btn" data-step-target="p1-skl" data-step="50" title="Aumentar 50">+50</button>
+                            </div>
+                        </div>
                         <input type="number" id="p1-skl" min="0" max="999">
-                        <div class="stat-bar"><div class="stat-bar-fill c-skl" id="p1-skl-bar"></div></div>
+                        <input type="range" class="stat-slider c-skl" id="p1-skl-slider" min="0" max="999" aria-label="Slider Skill Pai 1">
                     </div>
                     <div class="stat-box">
-                        <label for="p1-spd"><span class="stat-ico" data-stat-icon="4"></span> Speed</label>
+                        <div class="stat-box-head">
+                            <label for="p1-spd"><span class="stat-ico" data-stat-icon="4"></span> Speed</label>
+                            <div class="stat-steppers">
+                                <button type="button" class="step-mini-btn" data-step-target="p1-spd" data-step="-50" title="Diminuir 50">-50</button>
+                                <button type="button" class="step-mini-btn" data-step-target="p1-spd" data-step="50" title="Aumentar 50">+50</button>
+                            </div>
+                        </div>
                         <input type="number" id="p1-spd" min="0" max="999">
-                        <div class="stat-bar"><div class="stat-bar-fill c-spd" id="p1-spd-bar"></div></div>
+                        <input type="range" class="stat-slider c-spd" id="p1-spd-slider" min="0" max="999" aria-label="Slider Speed Pai 1">
                     </div>
                     <div class="stat-box">
-                        <label for="p1-def"><span class="stat-ico" data-stat-icon="5"></span> Defense</label>
+                        <div class="stat-box-head">
+                            <label for="p1-def"><span class="stat-ico" data-stat-icon="5"></span> Defense</label>
+                            <div class="stat-steppers">
+                                <button type="button" class="step-mini-btn" data-step-target="p1-def" data-step="-50" title="Diminuir 50">-50</button>
+                                <button type="button" class="step-mini-btn" data-step-target="p1-def" data-step="50" title="Aumentar 50">+50</button>
+                            </div>
+                        </div>
                         <input type="number" id="p1-def" min="0" max="999">
-                        <div class="stat-bar"><div class="stat-bar-fill c-def" id="p1-def-bar"></div></div>
+                        <input type="range" class="stat-slider c-def" id="p1-def-slider" min="0" max="999" aria-label="Slider Defense Pai 1">
                     </div>
                 </div>
 
@@ -221,7 +270,7 @@
             </section>
 
             <!-- PAI 2 -->
-            <section class="panel parent-panel" aria-label="Pai 2">
+            <section class="panel parent-panel" id="parent-panel-2" aria-label="Pai 2">
                 <div class="panel-head">
                     <div class="panel-identity">
                         <button type="button" class="avatar-trigger" id="p2-avatar-btn" title="Clique para escolher a raça visualmente">
@@ -236,6 +285,11 @@
                         </div>
                     </div>
                     <div class="panel-head-actions">
+                        <label class="btn btn-ghost btn-xs sav-btn-label" title="Importar ou arrastar arquivo .sav para este card">
+                            <span class="btn-icon" data-ui-icon="upload"></span>
+                            <span>.sav</span>
+                            <input type="file" id="save-input2" accept=".sav" hidden>
+                        </label>
                         <button type="button" class="btn btn-ghost btn-xs" id="p2-open-picker" title="Abrir galeria visual de raças">
                             <span class="btn-icon" data-ui-icon="grid"></span>
                             <span>Galeria</span>
@@ -247,25 +301,20 @@
                     </div>
                 </div>
 
-                <label class="drop-zone" id="drop-zone-2">
-                    <span class="btn-icon" data-ui-icon="upload"></span>
-                    <span>Importar do arquivo <code>.sav</code> (clique ou arraste)</span>
-                    <input type="file" id="save-input2" accept=".sav" hidden>
-                </label>
-
-                <div class="field-group">
-                    <label for="p2-name">Nome do Monstro <span class="opt-label">(opcional)</span></label>
-                    <input type="text" id="p2-name" placeholder="Ex: Rex" maxlength="24">
-                </div>
-
-                <div class="field-group">
-                    <label for="p2-search">Filtrar Raça ou Variação <span class="hint-inline">Ex: Mustardy, Daina</span></label>
-                    <div class="search-wrap">
-                        <span class="search-ico" data-ui-icon="search"></span>
-                        <input type="search" id="p2-search" class="search-input" placeholder="Buscar raça ou variação (ex: Zuum, Mustardy, Pixie)...">
+                <div class="parent-top-fields">
+                    <div class="field-group">
+                        <label for="p2-name">Nome <span class="opt-label">(opcional)</span></label>
+                        <input type="text" id="p2-name" placeholder="Ex: Rex" maxlength="24">
                     </div>
-                    <div class="var-quick-hits" id="p2-var-hits"></div>
+                    <div class="field-group">
+                        <label for="p2-search">Filtrar Raça / Variação</label>
+                        <div class="search-wrap">
+                            <span class="search-ico" data-ui-icon="search"></span>
+                            <input type="search" id="p2-search" class="search-input" placeholder="Ex: Zuum, Mustardy, Pixie...">
+                        </div>
+                    </div>
                 </div>
+                <div class="var-quick-hits" id="p2-var-hits"></div>
 
                 <div class="breed-row">
                     <div class="field-group">
@@ -288,34 +337,70 @@
 
                 <div class="stats-grid">
                     <div class="stat-box">
-                        <label for="p2-life"><span class="stat-ico" data-stat-icon="0"></span> Life</label>
+                        <div class="stat-box-head">
+                            <label for="p2-life"><span class="stat-ico" data-stat-icon="0"></span> Life</label>
+                            <div class="stat-steppers">
+                                <button type="button" class="step-mini-btn" data-step-target="p2-life" data-step="-50" title="Diminuir 50">-50</button>
+                                <button type="button" class="step-mini-btn" data-step-target="p2-life" data-step="50" title="Aumentar 50">+50</button>
+                            </div>
+                        </div>
                         <input type="number" id="p2-life" min="0" max="999">
-                        <div class="stat-bar"><div class="stat-bar-fill c-life" id="p2-life-bar"></div></div>
+                        <input type="range" class="stat-slider c-life" id="p2-life-slider" min="0" max="999" aria-label="Slider Life Pai 2">
                     </div>
                     <div class="stat-box">
-                        <label for="p2-pow"><span class="stat-ico" data-stat-icon="1"></span> Power</label>
+                        <div class="stat-box-head">
+                            <label for="p2-pow"><span class="stat-ico" data-stat-icon="1"></span> Power</label>
+                            <div class="stat-steppers">
+                                <button type="button" class="step-mini-btn" data-step-target="p2-pow" data-step="-50" title="Diminuir 50">-50</button>
+                                <button type="button" class="step-mini-btn" data-step-target="p2-pow" data-step="50" title="Aumentar 50">+50</button>
+                            </div>
+                        </div>
                         <input type="number" id="p2-pow" min="0" max="999">
-                        <div class="stat-bar"><div class="stat-bar-fill c-pow" id="p2-pow-bar"></div></div>
+                        <input type="range" class="stat-slider c-pow" id="p2-pow-slider" min="0" max="999" aria-label="Slider Power Pai 2">
                     </div>
                     <div class="stat-box">
-                        <label for="p2-int"><span class="stat-ico" data-stat-icon="2"></span> Intel</label>
+                        <div class="stat-box-head">
+                            <label for="p2-int"><span class="stat-ico" data-stat-icon="2"></span> Intel</label>
+                            <div class="stat-steppers">
+                                <button type="button" class="step-mini-btn" data-step-target="p2-int" data-step="-50" title="Diminuir 50">-50</button>
+                                <button type="button" class="step-mini-btn" data-step-target="p2-int" data-step="50" title="Aumentar 50">+50</button>
+                            </div>
+                        </div>
                         <input type="number" id="p2-int" min="0" max="999">
-                        <div class="stat-bar"><div class="stat-bar-fill c-int" id="p2-int-bar"></div></div>
+                        <input type="range" class="stat-slider c-int" id="p2-int-slider" min="0" max="999" aria-label="Slider Intel Pai 2">
                     </div>
                     <div class="stat-box">
-                        <label for="p2-skl"><span class="stat-ico" data-stat-icon="3"></span> Skill</label>
+                        <div class="stat-box-head">
+                            <label for="p2-skl"><span class="stat-ico" data-stat-icon="3"></span> Skill</label>
+                            <div class="stat-steppers">
+                                <button type="button" class="step-mini-btn" data-step-target="p2-skl" data-step="-50" title="Diminuir 50">-50</button>
+                                <button type="button" class="step-mini-btn" data-step-target="p2-skl" data-step="50" title="Aumentar 50">+50</button>
+                            </div>
+                        </div>
                         <input type="number" id="p2-skl" min="0" max="999">
-                        <div class="stat-bar"><div class="stat-bar-fill c-skl" id="p2-skl-bar"></div></div>
+                        <input type="range" class="stat-slider c-skl" id="p2-skl-slider" min="0" max="999" aria-label="Slider Skill Pai 2">
                     </div>
                     <div class="stat-box">
-                        <label for="p2-spd"><span class="stat-ico" data-stat-icon="4"></span> Speed</label>
+                        <div class="stat-box-head">
+                            <label for="p2-spd"><span class="stat-ico" data-stat-icon="4"></span> Speed</label>
+                            <div class="stat-steppers">
+                                <button type="button" class="step-mini-btn" data-step-target="p2-spd" data-step="-50" title="Diminuir 50">-50</button>
+                                <button type="button" class="step-mini-btn" data-step-target="p2-spd" data-step="50" title="Aumentar 50">+50</button>
+                            </div>
+                        </div>
                         <input type="number" id="p2-spd" min="0" max="999">
-                        <div class="stat-bar"><div class="stat-bar-fill c-spd" id="p2-spd-bar"></div></div>
+                        <input type="range" class="stat-slider c-spd" id="p2-spd-slider" min="0" max="999" aria-label="Slider Speed Pai 2">
                     </div>
                     <div class="stat-box">
-                        <label for="p2-def"><span class="stat-ico" data-stat-icon="5"></span> Defense</label>
+                        <div class="stat-box-head">
+                            <label for="p2-def"><span class="stat-ico" data-stat-icon="5"></span> Defense</label>
+                            <div class="stat-steppers">
+                                <button type="button" class="step-mini-btn" data-step-target="p2-def" data-step="-50" title="Diminuir 50">-50</button>
+                                <button type="button" class="step-mini-btn" data-step-target="p2-def" data-step="50" title="Aumentar 50">+50</button>
+                            </div>
+                        </div>
                         <input type="number" id="p2-def" min="0" max="999">
-                        <div class="stat-bar"><div class="stat-bar-fill c-def" id="p2-def-bar"></div></div>
+                        <input type="range" class="stat-slider c-def" id="p2-def-slider" min="0" max="999" aria-label="Slider Defense Pai 2">
                     </div>
                 </div>
 
@@ -391,7 +476,7 @@
     </main>
 
     <!-- ==================== ABA 2: EXPLORAR COM 1 MONSTRO ==================== -->
-    <main id="tab-explorer" class="tab-content">
+    <main id="tab-explorer" class="tab-content" role="tabpanel">
         <div class="explorer-top-grid">
             <!-- PASSO 1: SEU MONSTRO TREINADO -->
             <section class="panel">
@@ -415,7 +500,7 @@
                             <span class="btn-icon" data-ui-icon="snowflake"></span>
                             <span>Geladeira</span>
                         </button>
-                        <label class="btn btn-ghost btn-xs" style="cursor:pointer;" title="Importar de um arquivo .sav">
+                        <label class="btn btn-ghost btn-xs sav-btn-label" title="Importar de um arquivo .sav">
                             <span class="btn-icon" data-ui-icon="upload"></span>
                             <span>.sav</span>
                             <input type="file" id="exp-save-input" accept=".sav" hidden>
@@ -460,34 +545,70 @@
 
                 <div class="stats-grid">
                     <div class="stat-box">
-                        <label for="exp-life"><span class="stat-ico" data-stat-icon="0"></span> Life</label>
+                        <div class="stat-box-head">
+                            <label for="exp-life"><span class="stat-ico" data-stat-icon="0"></span> Life</label>
+                            <div class="stat-steppers">
+                                <button type="button" class="step-mini-btn" data-step-target="exp-life" data-step="-50">-50</button>
+                                <button type="button" class="step-mini-btn" data-step-target="exp-life" data-step="50">+50</button>
+                            </div>
+                        </div>
                         <input type="number" id="exp-life" min="0" max="999">
-                        <div class="stat-bar"><div class="stat-bar-fill c-life" id="exp-life-bar"></div></div>
+                        <input type="range" class="stat-slider c-life" id="exp-life-slider" min="0" max="999" aria-label="Slider Life Explorador">
                     </div>
                     <div class="stat-box">
-                        <label for="exp-pow"><span class="stat-ico" data-stat-icon="1"></span> Power</label>
+                        <div class="stat-box-head">
+                            <label for="exp-pow"><span class="stat-ico" data-stat-icon="1"></span> Power</label>
+                            <div class="stat-steppers">
+                                <button type="button" class="step-mini-btn" data-step-target="exp-pow" data-step="-50">-50</button>
+                                <button type="button" class="step-mini-btn" data-step-target="exp-pow" data-step="50">+50</button>
+                            </div>
+                        </div>
                         <input type="number" id="exp-pow" min="0" max="999">
-                        <div class="stat-bar"><div class="stat-bar-fill c-pow" id="exp-pow-bar"></div></div>
+                        <input type="range" class="stat-slider c-pow" id="exp-pow-slider" min="0" max="999" aria-label="Slider Power Explorador">
                     </div>
                     <div class="stat-box">
-                        <label for="exp-int"><span class="stat-ico" data-stat-icon="2"></span> Intel</label>
+                        <div class="stat-box-head">
+                            <label for="exp-int"><span class="stat-ico" data-stat-icon="2"></span> Intel</label>
+                            <div class="stat-steppers">
+                                <button type="button" class="step-mini-btn" data-step-target="exp-int" data-step="-50">-50</button>
+                                <button type="button" class="step-mini-btn" data-step-target="exp-int" data-step="50">+50</button>
+                            </div>
+                        </div>
                         <input type="number" id="exp-int" min="0" max="999">
-                        <div class="stat-bar"><div class="stat-bar-fill c-int" id="exp-int-bar"></div></div>
+                        <input type="range" class="stat-slider c-int" id="exp-int-slider" min="0" max="999" aria-label="Slider Intel Explorador">
                     </div>
                     <div class="stat-box">
-                        <label for="exp-skl"><span class="stat-ico" data-stat-icon="3"></span> Skill</label>
+                        <div class="stat-box-head">
+                            <label for="exp-skl"><span class="stat-ico" data-stat-icon="3"></span> Skill</label>
+                            <div class="stat-steppers">
+                                <button type="button" class="step-mini-btn" data-step-target="exp-skl" data-step="-50">-50</button>
+                                <button type="button" class="step-mini-btn" data-step-target="exp-skl" data-step="50">+50</button>
+                            </div>
+                        </div>
                         <input type="number" id="exp-skl" min="0" max="999">
-                        <div class="stat-bar"><div class="stat-bar-fill c-skl" id="exp-skl-bar"></div></div>
+                        <input type="range" class="stat-slider c-skl" id="exp-skl-slider" min="0" max="999" aria-label="Slider Skill Explorador">
                     </div>
                     <div class="stat-box">
-                        <label for="exp-spd"><span class="stat-ico" data-stat-icon="4"></span> Speed</label>
+                        <div class="stat-box-head">
+                            <label for="exp-spd"><span class="stat-ico" data-stat-icon="4"></span> Speed</label>
+                            <div class="stat-steppers">
+                                <button type="button" class="step-mini-btn" data-step-target="exp-spd" data-step="-50">-50</button>
+                                <button type="button" class="step-mini-btn" data-step-target="exp-spd" data-step="50">+50</button>
+                            </div>
+                        </div>
                         <input type="number" id="exp-spd" min="0" max="999">
-                        <div class="stat-bar"><div class="stat-bar-fill c-spd" id="exp-spd-bar"></div></div>
+                        <input type="range" class="stat-slider c-spd" id="exp-spd-slider" min="0" max="999" aria-label="Slider Speed Explorador">
                     </div>
                     <div class="stat-box">
-                        <label for="exp-def"><span class="stat-ico" data-stat-icon="5"></span> Defense</label>
+                        <div class="stat-box-head">
+                            <label for="exp-def"><span class="stat-ico" data-stat-icon="5"></span> Defense</label>
+                            <div class="stat-steppers">
+                                <button type="button" class="step-mini-btn" data-step-target="exp-def" data-step="-50">-50</button>
+                                <button type="button" class="step-mini-btn" data-step-target="exp-def" data-step="50">+50</button>
+                            </div>
+                        </div>
                         <input type="number" id="exp-def" min="0" max="999">
-                        <div class="stat-bar"><div class="stat-bar-fill c-def" id="exp-def-bar"></div></div>
+                        <input type="range" class="stat-slider c-def" id="exp-def-slider" min="0" max="999" aria-label="Slider Defense Explorador">
                     </div>
                 </div>
 
@@ -564,6 +685,11 @@
                     </div>
                 </div>
 
+                <div class="field-group">
+                    <label for="exp-disc-chip">Disc Chip opcional na combinação</label>
+                    <select id="exp-disc-chip" class="disc-chip-select"></select>
+                </div>
+
                 <div class="explorer-toggles-row">
                     <div class="pool-select-wrap">
                         <label for="exp-breed-pool">Raças permitidas:</label>
@@ -592,7 +718,7 @@
     </main>
 
     <!-- ==================== ABA 3: PLANEJAR FILHOTE ==================== -->
-    <main id="tab-target" class="tab-content">
+    <main id="tab-target" class="tab-content" role="tabpanel">
         <section class="panel">
             <div class="section-heading">
                 <div class="panel-identity">
@@ -602,7 +728,7 @@
                     <div>
                         <span class="chip-eyebrow">PLANEJAMENTO REVERSO</span>
                         <h2>Planejar Filhote Ideal</h2>
-                        <p class="panel-lead">Escolha qual monstro você quer criar e os status aproximados de nascimento. Calculamos os dois pais ideais com score validado.</p>
+                        <p class="panel-lead">Escolha qual monstro você quer criar e os status aproximados de nascimento. Calculamos os dois pais ideais (ou apenas o Pai 2, se travar um Pai 1).</p>
                     </div>
                 </div>
                 <button type="button" class="btn btn-ghost btn-sm" id="tgt-open-picker">
@@ -632,14 +758,14 @@
                     </div>
                 </div>
 
-                <div class="preset-bar" style="margin-top:16px;">
+                <div class="preset-bar" style="margin-top:14px;">
                     <span>2. Perfil de meta (ou edite abaixo):</span>
                     <button type="button" class="chip-btn" data-target-preset="starter">Iniciante</button>
                     <button type="button" class="chip-btn active" data-target-preset="balanced">Equilibrado</button>
                     <button type="button" class="chip-btn" data-target-preset="competitive">Competitivo</button>
                 </div>
 
-                <div class="stats-grid" style="margin-top:12px;">
+                <div class="stats-grid" style="margin-top:10px;">
                     <div class="stat-box"><label for="tgt-life"><span class="stat-ico" data-stat-icon="0"></span> Life</label><input type="number" id="tgt-life" min="1" max="999" value="180"></div>
                     <div class="stat-box"><label for="tgt-pow"><span class="stat-ico" data-stat-icon="1"></span> Power</label><input type="number" id="tgt-pow" min="1" max="999" value="180"></div>
                     <div class="stat-box"><label for="tgt-int"><span class="stat-ico" data-stat-icon="2"></span> Intel</label><input type="number" id="tgt-int" min="1" max="999" value="180"></div>
@@ -649,14 +775,37 @@
                 </div>
             </div>
 
+            <div class="target-locked-box" id="tgt-locked-box">
+                <div class="target-locked-info" id="tgt-locked-info">
+                    <span class="muted-note">Opcional: trave um monstro que você já possui como Pai 1 para calcular apenas o Pai 2.</span>
+                </div>
+                <div class="target-locked-actions">
+                    <button type="button" class="btn btn-ghost btn-xs" id="tgt-lock-from-p1">
+                        <span class="btn-icon" data-ui-icon="download"></span>
+                        <span>Usar Pai 1 da Calculadora</span>
+                    </button>
+                    <button type="button" class="btn btn-ghost btn-xs" id="tgt-lock-from-freezer">
+                        <span class="btn-icon" data-ui-icon="snowflake"></span>
+                        <span>Escolher da Geladeira</span>
+                    </button>
+                    <button type="button" class="btn btn-danger-ghost btn-xs" id="tgt-lock-clear" style="display:none;">
+                        <span>Destravar</span>
+                    </button>
+                </div>
+            </div>
+
             <div class="tool-controls-row">
                 <div class="pool-select-wrap">
-                    <label for="tgt-breed-pool">Raças permitidas nos pais:</label>
+                    <label for="tgt-breed-pool">Raças permitidas:</label>
                     <select id="tgt-breed-pool" class="breed-pool-select">
                         <option value="all">Todas (38 raças)</option>
                         <option value="unlocked">Minhas Desbloqueadas (16/38)</option>
                         <option value="starter">Apenas Iniciais (16)</option>
                     </select>
+                </div>
+                <div class="pool-select-wrap">
+                    <label for="tgt-disc-chip">Disc Chip:</label>
+                    <select id="tgt-disc-chip" class="disc-chip-select"></select>
                 </div>
                 <button type="button" class="btn btn-primary" id="btn-run-target">
                     <span class="btn-icon" data-ui-icon="target"></span>
@@ -669,13 +818,13 @@
     </main>
 
     <!-- ==================== ABA 4: CATÁLOGO DE RAÇAS ==================== -->
-    <main id="tab-dex" class="tab-content">
+    <main id="tab-dex" class="tab-content" role="tabpanel">
         <section class="panel">
             <div class="section-heading">
                 <div>
                     <span class="chip-eyebrow">ENCICLOPÉDIA & RANKING MR2 DX</span>
                     <h2>Catálogo de Raças, Variações e Desbloqueios</h2>
-                    <p class="panel-lead">Alterne entre a visão limpa das 38 espécies ou o Ranking Global das 415 variações (incluindo híbridos e secretos ???).</p>
+                    <p class="panel-lead">Alterne entre a visão limpa das 38 espécies ou o Ranking Global das 415 variações (com comparador lado a lado).</p>
                 </div>
                 <div class="dex-head-right">
                     <button type="button" class="progress-pill" id="btn-dex-progress" title="Filtrar apenas pelas raças que você já desbloqueou">
@@ -778,13 +927,16 @@
     </main>
 </div>
 
+<!-- DOCK FLUTUANTE DE COMPARAÇÃO -->
+<div class="compare-dock" id="compare-dock" hidden></div>
+
 <!-- ==================== MODAL: GELADEIRA VIRTUAL ==================== -->
 <div class="modal-backdrop" id="freezer-modal" role="dialog" aria-modal="true" aria-labelledby="freezer-modal-title">
-    <div class="modal-card">
+    <div class="modal-card modal-card-wide">
         <div class="modal-head">
             <div>
                 <h3 id="freezer-modal-title">Minha Geladeira Virtual</h3>
-                <p>Salve seus monstros localmente no navegador e carregue como Pai 1, Pai 2 ou no Explorador.</p>
+                <p>Salve, edite, pesquise seus monstros e exporte backup completo (Geladeira + Raças Desbloqueadas).</p>
             </div>
             <button type="button" class="btn btn-ghost btn-sm" data-close-modal="freezer-modal" aria-label="Fechar">
                 <span class="btn-icon" data-ui-icon="close"></span>
@@ -792,11 +944,15 @@
         </div>
 
         <div class="modal-toolbar">
+            <div class="search-wrap" style="flex:1; min-width:180px;">
+                <span class="search-ico" data-ui-icon="search"></span>
+                <input type="search" id="freezer-search" class="search-input" placeholder="Filtrar na geladeira por nome, raça, nota ou tag...">
+            </div>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-export-freezer">
                 <span class="btn-icon" data-ui-icon="download"></span>
                 <span>Exportar JSON</span>
             </button>
-            <label class="btn btn-ghost btn-sm" style="cursor:pointer;">
+            <label class="btn btn-ghost btn-sm sav-btn-label">
                 <span class="btn-icon" data-ui-icon="upload"></span>
                 <span>Importar JSON</span>
                 <input type="file" id="freezer-import-input" accept=".json,application/json" hidden>
@@ -813,10 +969,16 @@
         <div class="modal-head">
             <div>
                 <h3 id="sav-modal-title">Monstros encontrados no Save</h3>
-                <p>Selecione qual monstro deseja carregar do seu arquivo <code>.sav</code>.</p>
+                <p>Selecione qual monstro carregar ou importe todos para a sua Geladeira Virtual.</p>
             </div>
             <button type="button" class="btn btn-ghost btn-sm" data-close-modal="sav-modal" aria-label="Fechar">
                 <span class="btn-icon" data-ui-icon="close"></span>
+            </button>
+        </div>
+        <div class="modal-toolbar">
+            <button type="button" class="btn btn-accent-ghost btn-sm" id="btn-sav-import-all">
+                <span class="btn-icon" data-ui-icon="layers"></span>
+                <span>Importar todos para a Geladeira</span>
             </button>
         </div>
         <div class="modal-list" id="sav-monster-list"></div>
@@ -866,6 +1028,10 @@
                 <p id="dex-detail-sub"></p>
             </div>
             <div class="modal-head-right">
+                <button type="button" class="btn btn-ghost btn-sm" id="dex-modal-compare-btn" title="Fixar no comparador lado a lado">
+                    <span class="btn-icon" data-ui-icon="scale"></span>
+                    <span>Comparar</span>
+                </button>
                 <button type="button" class="btn btn-ghost btn-sm" id="dex-modal-unlock-btn" style="display:none;"></button>
                 <button type="button" class="btn btn-ghost btn-sm" data-close-modal="dex-detail-modal" aria-label="Fechar">
                     <span class="btn-icon" data-ui-icon="close"></span>
@@ -881,17 +1047,41 @@
     </div>
 </div>
 
+<!-- ==================== MODAL: COMPARADOR LADO A LADO ==================== -->
+<div class="modal-backdrop" id="compare-modal" role="dialog" aria-modal="true" aria-labelledby="compare-modal-title">
+    <div class="modal-card modal-card-wide">
+        <div class="modal-head">
+            <div>
+                <h3 id="compare-modal-title">Comparador Lado a Lado</h3>
+                <p>Compare atributos base, ganhos A-E, longevidade, Guts e crescimento entre 2 variações.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-close-modal="compare-modal" aria-label="Fechar">
+                <span class="btn-icon" data-ui-icon="close"></span>
+            </button>
+        </div>
+        <div id="compare-modal-body" class="dex-detail-scroll"></div>
+    </div>
+</div>
+
 <!-- Scripts clássicos em ordem (compatível com file:// e servidores estáticos) -->
-<script src="js/variations_data.js?v=31"></script>
-<script src="js/unlocks_data.js?v=31"></script>
-<script src="js/data.js?v=31"></script>
-<script src="js/icons.js?v=31"></script>
-<script src="js/breeding.js?v=31"></script>
-<script src="js/advisor.js?v=31"></script>
-<script src="js/explorer.js?v=31"></script>
-<script src="js/target.js?v=31"></script>
-<script src="js/save_parser.js?v=31"></script>
-<script src="js/storage.js?v=31"></script>
-<script src="js/ui.js?v=31"></script>
+<script src="js/variations_data.js?v=32"></script>
+<script src="js/unlocks_data.js?v=32"></script>
+<script src="js/data.js?v=32"></script>
+<script src="js/icons.js?v=32"></script>
+<script src="js/breeding.js?v=32"></script>
+<script src="js/advisor.js?v=32"></script>
+<script src="js/explorer.js?v=32"></script>
+<script src="js/target.js?v=32"></script>
+<script src="js/save_parser.js?v=32"></script>
+<script src="js/storage.js?v=32"></script>
+
+<script src="js/ui/core.js?v=32"></script>
+<script src="js/ui/forms.js?v=32"></script>
+<script src="js/ui/calculator_ui.js?v=32"></script>
+<script src="js/ui/explorer_ui.js?v=32"></script>
+<script src="js/ui/target_ui.js?v=32"></script>
+<script src="js/ui/dex_ui.js?v=32"></script>
+<script src="js/ui/modals.js?v=32"></script>
+<script src="js/ui/app.js?v=32"></script>
 </body>
 </html>

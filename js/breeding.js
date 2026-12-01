@@ -161,7 +161,7 @@
             return {
                 tier: 'B',
                 label: 'RAZOÁVEL',
-                color: 'var(--cyan)',
+                color: 'var(--teal)',
                 quote: 'É uma combinação razoável. Pode sair bom, mas dá para alinhar melhor.'
             };
         }
@@ -294,10 +294,13 @@
             const predicted_total = predicted_stats.reduce((a, b) => a + b, 0);
 
             let weight = 1;
+            const cmBlood = MONSTER_DATA[cm]?.bloodStrength || 5;
+            const csBlood = MONSTER_DATA[cs]?.bloodStrength || 5;
             if (!forcedCombo) {
                 const crossWeight = (w1(cm) * w2(cs)) + (w2(cm) * w1(cs));
                 const mainBoost = ((cm === m1Breed || cm === m2Breed) ? 1.5 : 0.4);
-                weight = Math.max(0.25, crossWeight + mainBoost);
+                const bloodWeight = (0.65 + cmBlood * 0.08) * (0.85 + csBlood * 0.025);
+                weight = Math.max(0.25, (crossWeight + mainBoost) * bloodWeight);
             }
             totalWeight += weight;
 
@@ -310,6 +313,8 @@
                 framesPerGut: variation ? variation.framesPerGut : (MONSTER_DATA[cm]?.framesPerGut || 12),
                 growthId: variation ? variation.growthId : (MONSTER_DATA[cm]?.growthId || 1),
                 nature: variation ? variation.nature : (MONSTER_DATA[cm]?.nature || 0),
+                bloodStrength: variation ? variation.bloodStrength : cmBlood,
+                arenaSpeed: variation ? variation.arenaSpeed : (MONSTER_DATA[cm]?.arenaSpeed || 3),
                 baseline: bl.baseline,
                 baseline_order: bl.order_abbr,
                 baseline_order_idx: bl.order_idx,
@@ -392,42 +397,118 @@
 
         const tips = [];
         const parents = [
-            { label: 'Pai 1', data: parent1 },
-            { label: 'Pai 2', data: parent2 }
+            { num: 1, label: 'Pai 1', data: parent1 },
+            { num: 2, label: 'Pai 2', data: parent2 }
         ];
+        const seenTipKeys = new Set();
 
         parents.forEach(p => {
             const pOrder = p.data.order_idx;
             const cOrder = child.baseline_order_idx;
+            const curMatches = count_matches(pOrder, cOrder);
+            let parentTipCount = 0;
 
             for (let pos = 0; pos < 6; pos++) {
+                if (parentTipCount >= 2) break;
                 const expectedStatIdx = cOrder[pos];
                 const currentPos = pOrder.indexOf(expectedStatIdx);
 
                 if (currentPos !== pos) {
                     const statName = STAT_NAMES[expectedStatIdx];
                     const mult = p.data.mults ? p.data.mults[expectedStatIdx] : 1;
+                    const curVal = p.data.stats[expectedStatIdx];
                     let action = '';
+                    let targetStatIdx = expectedStatIdx;
+                    let suggestedStat = null;
+                    let delta = 0;
+                    let canApply = false;
 
                     if (mult === 0) {
                         action = `A raça tem ganho E (x0.0) em ${statName}, então esse atributo sempre fica zerado na conta — prefira outro parceiro ou foque no outro pai.`;
                     } else if (currentPos > pos) {
-                        const blockingStat = STAT_NAMES[pOrder[pos]];
-                        action = `Treine ${statName} para ele ultrapassar ${blockingStat} na ordem ajustada (hoje está em ${currentPos + 1}º, alvo: ${pos + 1}º).`;
+                        const blockingIdx = pOrder[pos];
+                        const blockingStat = STAT_NAMES[blockingIdx];
+                        const blockingAdj = p.data.adjusted[blockingIdx];
+                        let needed = Math.floor(blockingAdj / mult) + 1;
+                        while (needed <= 999 && Math.floor(needed * mult) <= blockingAdj) {
+                            needed++;
+                        }
+                        if (needed <= 999) {
+                            const testStats = p.data.stats.slice();
+                            testStats[expectedStatIdx] = needed;
+                            const testMatches = count_matches(
+                                calc_adjusted(p.data.main, p.data.sub, testStats).order_idx,
+                                cOrder
+                            );
+                            if (testMatches > curMatches) {
+                                delta = Math.max(0, needed - curVal);
+                                suggestedStat = needed;
+                                canApply = delta > 0;
+                                action = `Suba ${statName} de ${curVal} para ${needed} (+${delta}) para ultrapassar ${blockingStat} na ordem ajustada (${currentPos + 1}º -> ${pos + 1}º).`;
+                            } else if (pos > 0 && p.data.adjusted[pOrder[pos - 1]] <= blockingAdj) {
+                                const tiedName = STAT_NAMES[pOrder[pos - 1]];
+                                action = `${blockingStat} está empatado em ${blockingAdj} pts ajustados com ${tiedName}; diferencie ${tiedName} antes de subir ${statName}.`;
+                            } else {
+                                action = `Treine ${statName} acima de ${needed} para ganhar posição sem empatar com outros atributos.`;
+                            }
+                        } else {
+                            action = `Para ${statName} ultrapassar ${blockingStat} (${currentPos + 1}º -> ${pos + 1}º), exigiria mais de 999 pts; segure ${blockingStat} ou troque o parceiro.`;
+                        }
                     } else {
-                        const targetAhead = STAT_NAMES[pOrder[pos - 1]] || 'outro stat';
-                        action = `${statName} está alto demais (${currentPos + 1}º lugar, alvo: ${pos + 1}º). Segure o treino dele ou suba os atributos prioritários acima dele (como ${targetAhead}).`;
+                        const shouldBeAheadIdx = cOrder[currentPos];
+                        const aheadName = STAT_NAMES[shouldBeAheadIdx];
+                        const aheadMult = p.data.mults ? p.data.mults[shouldBeAheadIdx] : 1;
+                        const aheadCur = p.data.stats[shouldBeAheadIdx];
+                        const curAdj = p.data.adjusted[expectedStatIdx];
+
+                        if (aheadMult > 0) {
+                            let neededAhead = Math.floor(curAdj / aheadMult) + 1;
+                            while (neededAhead <= 999 && Math.floor(neededAhead * aheadMult) <= curAdj) {
+                                neededAhead++;
+                            }
+                            if (neededAhead <= 999 && neededAhead > aheadCur) {
+                                const testStats = p.data.stats.slice();
+                                testStats[shouldBeAheadIdx] = neededAhead;
+                                const testMatches = count_matches(
+                                    calc_adjusted(p.data.main, p.data.sub, testStats).order_idx,
+                                    cOrder
+                                );
+                                if (testMatches > curMatches) {
+                                    targetStatIdx = shouldBeAheadIdx;
+                                    suggestedStat = neededAhead;
+                                    delta = neededAhead - aheadCur;
+                                    canApply = delta > 0;
+                                    action = `${statName} está alto demais (${currentPos + 1}º lugar, alvo: ${pos + 1}º). Suba ${aheadName} de ${aheadCur} para ${neededAhead} (+${delta}) ou segure ${statName}.`;
+                                } else {
+                                    action = `${statName} está alto demais (${currentPos + 1}º lugar, alvo: ${pos + 1}º). Segure o treino dele ou suba ${aheadName}.`;
+                                }
+                            } else {
+                                action = `${statName} está alto demais (${currentPos + 1}º lugar, alvo: ${pos + 1}º). Segure o treino dele ou suba ${aheadName}.`;
+                            }
+                        } else {
+                            action = `${statName} está alto demais (${currentPos + 1}º lugar, alvo: ${pos + 1}º). Segure o treino dele ou suba os atributos prioritários acima dele (como ${aheadName}).`;
+                        }
                     }
 
+                    const dedupKey = `${p.num}|${targetStatIdx}`;
+                    if (seenTipKeys.has(dedupKey)) continue;
+                    seenTipKeys.add(dedupKey);
+
                     tips.push({
+                        parentNum: p.num,
                         parent: p.label,
-                        stat: statName,
+                        statIndex: targetStatIdx,
+                        stat: STAT_NAMES[targetStatIdx],
+                        currentVal: p.data.stats[targetStatIdx],
+                        suggestedStat,
+                        delta,
+                        canApply,
                         currentRank: currentPos + 1,
                         targetRank: pos + 1,
                         priority: Math.abs(currentPos - pos),
                         message: `${p.label}: ${action}`
                     });
-                    break;
+                    parentTipCount++;
                 }
             }
         });

@@ -1,0 +1,18 @@
+{
+  "name": "MR2 Breeder DX",
+  "short_name": "MR2 Breeder",
+  "description": "Calculadora, Explorador, Planejador Reverso e Catálogo Visual para Monster Rancher 2 DX.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "icons": [
+    {
+      "src": "assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

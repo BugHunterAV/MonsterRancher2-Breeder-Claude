@@ -16,7 +16,6 @@
     const STAT_ABBR   = ["LIF", "POW", "INT", "SKI", "SPD", "DEF"];
     const STAT_KEYS   = ["life", "pow", "int", "skl", "spd", "def"];
     const STAT_COLORS = ["#f43f5e", "#f59e0b", "#10b981", "#0ea5e9", "#c084fc", "#818cf8"];
-    const STAT_ICONS  = ["", "", "", "", "", ""];
 
     // Escala oficial MR2: 1=E (0.0x), 2=D (0.5x), 3=C (1.0x), 4=B (1.5x), 5=A (2.0x)
     const GAIN_TO_MULT = {
@@ -175,7 +174,6 @@
         STAT_ABBR,
         STAT_KEYS,
         STAT_COLORS,
-        STAT_ICONS,
         GAIN_TO_MULT,
         GAIN_TO_GRADE,
         MONSTER_DATA,

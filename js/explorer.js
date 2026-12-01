@@ -65,8 +65,8 @@
         return sum / focusStats.length;
     }
 
-    function evaluatePlanStats(p1, p2Main, p2Sub, childMain, childSub, p2Stats, p2Base, focusStats, strategyType, strategyLabel) {
-        const sim = calc_all_combos(p1.main, p1.sub, p1.stats, p2Main, p2Sub, p2Stats);
+    function evaluatePlanStats(p1, p2Main, p2Sub, childMain, childSub, p2Stats, p2Base, focusStats, strategyType, strategyLabel, seasoning = '') {
+        const sim = calc_all_combos(p1.main, p1.sub, p1.stats, p2Main, p2Sub, p2Stats, seasoning ? { seasoning } : {});
         const child = sim.children.find(c => c.main === childMain && c.sub === childSub) || sim.best_child;
         if (!child) return null;
 
@@ -184,7 +184,7 @@
         return stats;
     }
 
-    function computeFocusedPartnerPlan(p1, p2Main, p2Sub, childMain, childSub, focusStats = []) {
+    function computeFocusedPartnerPlan(p1, p2Main, p2Sub, childMain, childSub, focusStats = [], seasoning = '') {
         const effP1Sub = normalizeParentSub(p1.main, p1.sub);
         const effP2Sub = normalizeParentSub(p2Main, p2Sub);
         const effChildMain = get_breed(childMain) ? childMain : p2Main;
@@ -209,7 +209,8 @@
             p2Base,
             focus,
             'raw',
-            'Parceiro cru (sem treinar)'
+            'Parceiro cru (sem treinar)',
+            seasoning
         );
 
         let trainedPlan = null;
@@ -226,7 +227,8 @@
                 p2Base,
                 focus,
                 'order-align',
-                'Alinhamento genético mínimo'
+                'Alinhamento genético mínimo',
+                seasoning
             );
         } else {
             const candidates = [];
@@ -242,7 +244,8 @@
                 p2Base,
                 focus,
                 'focus-only',
-                'Treino só nos status focados'
+                'Treino só nos status focados',
+                seasoning
             );
             if (planA) candidates.push(planA);
 
@@ -257,7 +260,8 @@
                 p2Base,
                 focus,
                 'order-align',
-                'Alinhamento mínimo'
+                'Alinhamento mínimo',
+                seasoning
             );
             if (planB) candidates.push(planB);
 
@@ -272,7 +276,8 @@
                 p2Base,
                 focus,
                 'hybrid-light',
-                'Alinhamento + foco controlado'
+                'Alinhamento + foco controlado',
+                seasoning
             );
             if (planC) candidates.push(planC);
 
@@ -398,6 +403,7 @@
         const purePartnersOnly = options.purePartnersOnly !== undefined ? Boolean(options.purePartnersOnly) : true;
         const targetChildMain = get_breed(options.targetChildMain) ? options.targetChildMain : '';
         const sortBy = options.sortBy || 'smart';
+        const seasoning = typeof options.seasoning === 'string' ? options.seasoning : '';
         const limit = options.limit || 12;
 
         const pool = resolveAllowedPool(options);
@@ -490,7 +496,7 @@
                 const [cm, cs] = combosArr[cIdx].split('|');
                 if (targetChildMain && cm !== targetChildMain) continue;
 
-                const plan = computeFocusedPartnerPlan(cleanP1, p2Main, p2Sub, cm, cs, focus);
+                const plan = computeFocusedPartnerPlan(cleanP1, p2Main, p2Sub, cm, cs, focus, seasoning);
                 if (!plan.raw || !plan.trained) continue;
 
                 const childGains = get_combined_gains(cm, cs);
@@ -571,6 +577,7 @@
         return {
             focusStats: focus,
             mode,
+            seasoning,
             totalEvaluated: candidatePairs.length,
             breedRecommendations,
             results: results.slice(0, limit)
