@@ -1,0 +1,96 @@
+// icons.js — Biblioteca de ícones SVG inline para interface (zero emojis)
+(function (root) {
+    'use strict';
+
+    function svg(inner, size = 16, extraClass = '') {
+        const cls = extraClass ? `ui-icon ${extraClass}` : 'ui-icon';
+        return `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+    }
+
+    const STAT_PATHS = [
+        // 0: Life (Heart pulse)
+        '<path d="M12 21s-7-4.4-9.2-8.8C1 8.8 3 5 6.8 5c2.1 0 3.9 1.1 5.2 2.8C13.3 6.1 15.1 5 17.2 5 21 5 23 8.8 21.2 12.2 19 16.6 12 21 12 21z"/>',
+        // 1: Power (Flame / Fist power)
+        '<path d="M13 2L4 14h6l-1 8 10-12h-6l0-8z"/>',
+        // 2: Intelligence (Spark / Mind gem)
+        '<path d="M12 3l3 4.5L20 9l-3.5 4L17 19l-5-2.5L7 19l.5-6L4 9l5-1.5L12 3z"/>',
+        // 3: Skill (Crosshair)
+        '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+        // 4: Speed (Wind / Velocity)
+        '<path d="M3 8h11a2.5 2.5 0 1 0-2.5-2.5M3 13h15a2.5 2.5 0 1 1-2.5 2.5M3 18h8a2 2 0 1 1-2 2"/>',
+        // 5: Defense (Shield)
+        '<path d="M12 3l8 3.5v5.5c0 4.8-3.4 8.6-8 10-4.6-1.4-8-5.2-8-10V6.5L12 3z"/>'
+    ];
+
+    const STAT_CLASS = ['c-life', 'c-pow', 'c-int', 'c-skl', 'c-spd', 'c-def'];
+
+    const Icons = {
+        stat(idx, size = 14) {
+            const p = STAT_PATHS[idx] || STAT_PATHS[0];
+            const cls = `stat-svg ${STAT_CLASS[idx] || ''}`;
+            return svg(p, size, cls);
+        },
+
+        brandDisc(size = 34) {
+            return `<svg class="ui-icon brand-disc-svg" width="${size}" height="${size}" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                <defs>
+                    <linearGradient id="shrineDiscGrad" x1="4" y1="4" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+                        <stop offset="0%" stop-color="#f5b942"/>
+                        <stop offset="55%" stop-color="#2dd4bf"/>
+                        <stop offset="100%" stop-color="#6366f1"/>
+                    </linearGradient>
+                </defs>
+                <circle cx="18" cy="18" r="15" stroke="url(#shrineDiscGrad)" stroke-width="2.2" fill="rgba(16,24,39,0.9)"/>
+                <circle cx="18" cy="18" r="9.5" stroke="rgba(245,185,66,0.45)" stroke-width="1.2" stroke-dasharray="3 2.5"/>
+                <circle cx="18" cy="18" r="4" fill="url(#shrineDiscGrad)"/>
+                <path d="M18 3v4M18 29v4M3 18h4M29 18h4" stroke="#f5b942" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>`;
+        },
+
+        dadgeEmblem(size = 48) {
+            return `<svg class="ui-icon dadge-emblem-svg" width="${size}" height="${size}" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+                <rect x="2" y="2" width="44" height="44" rx="12" fill="rgba(245,185,66,0.12)" stroke="rgba(245,185,66,0.45)" stroke-width="1.6"/>
+                <circle cx="24" cy="20" r="8" stroke="#f5b942" stroke-width="1.8" fill="rgba(245,185,66,0.08)"/>
+                <path d="M13 38c1.6-6 6-9 11-9s9.4 3 11 9" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round"/>
+                <path d="M16 14l8-4 8 4" stroke="#f5b942" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="24" cy="20" r="2.2" fill="#f5b942"/>
+            </svg>`;
+        },
+
+        combine: (s = 16) => svg('<path d="M9 3h6M10 3v5.5L5.2 17.6A2 2 0 0 0 7 20.5h10a2 2 0 0 0 1.8-2.9L14 8.5V3"/><path d="M7.5 14h9"/>', s),
+        compass: (s = 16) => svg('<circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5 15.5 8.5"/>', s),
+        target: (s = 16) => svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>', s),
+        grid: (s = 16) => svg('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>', s),
+        snowflake: (s = 16) => svg('<path d="M12 2v20M4.9 6l14.2 12M19.1 6L4.9 18"/><path d="M9 4l3 2 3-2M9 20l3-2 3 2"/>', s),
+        book: (s = 16) => svg('<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5z"/><path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H20"/>', s),
+        clock: (s = 14) => svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', s),
+        upload: (s = 16) => svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>', s),
+        download: (s = 16) => svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>', s),
+        search: (s = 15) => svg('<circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16" y2="16"/>', s),
+        swap: (s = 16) => svg('<polyline points="17 2 21 6 17 10"/><path d="M3 6h18"/><polyline points="7 22 3 18 7 14"/><path d="M21 18H3"/>', s),
+        sparkles: (s = 16) => svg('<path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/>', s),
+        link: (s = 16) => svg('<path d="M10 13a5 5 0 0 0 7.5.5l2.5-2.5a5 5 0 0 0-7.1-7.1L11.5 5.3"/><path d="M14 11a5 5 0 0 0-7.5-.5L4 13a5 5 0 0 0 7.1 7.1l1.4-1.4"/>', s),
+        lock: (s = 13) => svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', s),
+        star: (s = 13) => svg('<polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"/>', s),
+        starFilled: (s = 13) => svg('<polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2" fill="currentColor"/>', s),
+        trash: (s = 15) => svg('<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>', s),
+        close: (s = 16) => svg('<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>', s),
+        check: (s = 15) => svg('<polyline points="20 6 9 17 4 12"/>', s),
+        info: (s = 15) => svg('<circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>', s),
+        trophy: (s = 15) => svg('<path d="M6 9H4a2 2 0 0 1-2-2V5h4M18 9h2a2 2 0 0 0 2-2V5h-4"/><path d="M6 4h12v6a6 6 0 0 1-12 0V4z"/><path d="M12 16v5M8 21h8"/>', s),
+        sliders: (s = 15) => svg('<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="8" cy="18" r="2" fill="currentColor"/>', s),
+        arrowRight: (s = 15) => svg('<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>', s),
+        chevronDown: (s = 15) => svg('<polyline points="6 9 12 15 18 9"/>', s),
+        plus: (s = 15) => svg('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>', s),
+        zap: (s = 15) => svg('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>', s),
+        eye: (s = 15) => svg('<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/>', s),
+        edit: (s = 15) => svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>', s)
+    };
+
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = Icons;
+    }
+    if (root) {
+        root.Icons = Icons;
+    }
+})(typeof window !== 'undefined' ? window : globalThis);

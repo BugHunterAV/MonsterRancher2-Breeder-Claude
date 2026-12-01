@@ -2,9 +2,11 @@
 (function (root) {
     'use strict';
 
-    const STAT_NAMES = ["Life", "Power", "Intelligence", "Skill", "Speed", "Defense"];
-    const STAT_ABBR  = ["LIF", "POW", "INT", "SKI", "SPD", "DEF"];
-    const STAT_ICONS = ["❤", "💪", "🧠", "🎯", "⚡", "🛡"];
+    const STAT_NAMES  = ["Life", "Power", "Intelligence", "Skill", "Speed", "Defense"];
+    const STAT_ABBR   = ["LIF", "POW", "INT", "SKI", "SPD", "DEF"];
+    const STAT_KEYS   = ["life", "pow", "int", "skl", "spd", "def"];
+    const STAT_COLORS = ["#f43f5e", "#f59e0b", "#10b981", "#0ea5e9", "#c084fc", "#818cf8"];
+    const STAT_ICONS  = ["", "", "", "", "", ""];
 
     // Escala oficial MR2: 1=E (0.0x), 2=D (0.5x), 3=C (1.0x), 4=B (1.5x), 5=A (2.0x)
     const GAIN_TO_MULT = {
@@ -73,9 +75,29 @@
         "Zilla":        { gains: [5,4,1,2,1,4], baseline: [170,150, 50, 90, 60,130], lifespan: 450, starter: false, role: "Vida / Força / Def" }
     };
 
-    // Mantém compatibilidade com propriedades legadas (lifespan_base)
+    function breedToSlug(name) {
+        return String(name || '')
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-|-$/g, '');
+    }
+
+    function getMonsterSpritePath(name) {
+        const slug = breedToSlug(name);
+        return slug ? `assets/sprites/${slug}.png` : '';
+    }
+
+    function getMonsterCardPath(name) {
+        const slug = breedToSlug(name);
+        return slug ? `assets/cards/${slug}.png` : '';
+    }
+
+    // Mantém compatibilidade com propriedades legadas (lifespan_base) e adiciona caminhos de sprites/cards
     for (const key in MONSTER_DATA) {
         MONSTER_DATA[key].lifespan_base = MONSTER_DATA[key].lifespan;
+        MONSTER_DATA[key].slug = breedToSlug(key);
+        MONSTER_DATA[key].sprite = getMonsterSpritePath(key);
+        MONSTER_DATA[key].card = getMonsterCardPath(key);
     }
 
     const BREED_LIST = Object.keys(MONSTER_DATA).sort();
@@ -124,6 +146,8 @@
     const DATA_EXPORTS = {
         STAT_NAMES,
         STAT_ABBR,
+        STAT_KEYS,
+        STAT_COLORS,
         STAT_ICONS,
         GAIN_TO_MULT,
         GAIN_TO_GRADE,
@@ -131,7 +155,10 @@
         BREED_LIST,
         STARTER_BREEDS,
         SPECIAL_HYBRIDS,
-        COMBINING_ITEMS
+        COMBINING_ITEMS,
+        breedToSlug,
+        getMonsterSpritePath,
+        getMonsterCardPath
     };
 
     if (typeof module !== 'undefined' && module.exports) {

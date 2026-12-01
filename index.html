@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MR2 Breeder — Calculadora & Guia de Cruzas (Monster Rancher 2 DX)</title>
+    <title>MR2 Breeder — Calculadora, Explorador e Guia de Cruzas (Monster Rancher 2 DX)</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Press+Start+2P&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 
-    <link rel="stylesheet" href="css/style.css?v=21">
+    <link rel="stylesheet" href="css/style.css?v=30">
 </head>
 <body>
 
@@ -19,94 +19,129 @@
 <header class="topbar">
     <div class="topbar-inner">
         <div class="brand">
-            <span class="brand-icon" aria-hidden="true">🐉</span>
+            <span class="brand-icon" id="brand-icon-slot" aria-hidden="true"></span>
             <div>
                 <div class="brand-title-row">
                     <h1>MR2 Breeder</h1>
-                    <span class="retro-badge">DX</span>
+                    <span class="version-badge">DX</span>
                 </div>
-                <p class="brand-sub">Calculadora de Cruzas & Matchmaking para Monster Rancher 2</p>
+                <p class="brand-sub">Calculadora, Explorador e Guia de Cruzas para Monster Rancher 2</p>
             </div>
         </div>
 
         <div class="topbar-actions">
             <button type="button" class="btn btn-ghost btn-sm" id="btn-open-freezer">
-                ❄️ Geladeira <span class="count-pill" id="freezer-count">0</span>
+                <span class="btn-icon" data-ui-icon="snowflake"></span>
+                <span>Geladeira</span>
+                <span class="count-pill" id="freezer-count">0</span>
             </button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-guide">
-                ❓ Como Funciona
+                <span class="btn-icon" data-ui-icon="book"></span>
+                <span>Como Funciona</span>
             </button>
         </div>
     </div>
 
     <nav class="mode-tabs" aria-label="Modos da calculadora">
         <button type="button" class="tab-btn active" data-tab="calculator">
-            <span class="tab-title">⚗️ Simular Cruza</span>
-            <span class="tab-desc">Já tenho 2 monstros e quero ver o filhote</span>
+            <span class="tab-title">
+                <span class="btn-icon" data-ui-icon="combine"></span>
+                <span>Simular Cruza</span>
+            </span>
+            <span class="tab-desc">Tenho 2 monstros e quero ver o filhote</span>
         </button>
-        <button type="button" class="tab-btn" data-tab="advisor">
-            <span class="tab-title">🧭 Achar Parceiro</span>
-            <span class="tab-desc">Tenho 1 monstro e busco o par ideal</span>
+        <button type="button" class="tab-btn" data-tab="explorer">
+            <span class="tab-title">
+                <span class="btn-icon" data-ui-icon="compass"></span>
+                <span>Explorar com 1 Monstro</span>
+            </span>
+            <span class="tab-desc">Tenho 1 monstro treinado e busco o melhor par</span>
         </button>
         <button type="button" class="tab-btn" data-tab="target">
-            <span class="tab-title">🎯 Planejar Filhote</span>
-            <span class="tab-desc">Quero criar um monstro específico</span>
+            <span class="tab-title">
+                <span class="btn-icon" data-ui-icon="target"></span>
+                <span>Planejar Filhote</span>
+            </span>
+            <span class="tab-desc">Quero criar uma raça específica</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="dex">
+            <span class="tab-title">
+                <span class="btn-icon" data-ui-icon="grid"></span>
+                <span>Catálogo de Raças</span>
+            </span>
+            <span class="tab-desc">Todas as 38 espécies, ganhos e cards</span>
         </button>
     </nav>
 </header>
 
 <div class="page-shell">
-    <!-- Guia rápido para iniciantes -->
+    <!-- Guia rápido -->
     <section id="quick-guide" class="guide-card">
         <div class="guide-head">
             <div>
-                <span class="retro-chip">GUIA RÁPIDO · 30s</span>
-                <h2>Novo no Breeding de Monster Rancher 2? Entenda o segredo:</h2>
+                <span class="chip-eyebrow">GUIA RÁPIDO</span>
+                <h2>Como funciona o Breeding no Monster Rancher 2</h2>
             </div>
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-hide-guide">Entendi, ocultar</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-hide-guide">Ocultar guia</button>
         </div>
         <div class="guide-steps">
             <div class="guide-step">
                 <span class="step-num">1</span>
                 <div>
                     <strong>Por que 999 em tudo falha?</strong>
-                    <p>O jogo multiplica seus stats pelos multiplicadores ocultos da raça e ordena do maior para o menor.</p>
+                    <p>O jogo multiplica seus status pelos multiplicadores ocultos da raça (A = 2.0x até E = 0.0x) e ordena do maior para o menor.</p>
                 </div>
             </div>
             <div class="guide-step">
                 <span class="step-num">2</span>
                 <div>
-                    <strong>O segredo é alinhar a Ordem</strong>
-                    <p>Quando a ordem dos dois pais bate com a ordem natural do filhote, a herança dispara (até 12/12).</p>
+                    <strong>O segredo é alinhar a ordem</strong>
+                    <p>Quando a ordem dos dois pais bate com a ordem natural do filhote, o bônus de nascimento dispara (até 12/12).</p>
                 </div>
             </div>
             <div class="guide-step">
                 <span class="step-num">3</span>
                 <div>
-                    <strong>Use os modos acima sem medo</strong>
-                    <p>Edite os stats e veja a nota ao vivo, ou use <em>Achar Parceiro</em> para saber exatamente o que treinar.</p>
+                    <strong>Use o Explorador se tem só 1 monstro</strong>
+                    <p>Na aba <em>Explorar com 1 Monstro</em>, marque quais status quer altos e compare parceiros crus (0 treino) vs otimizados.</p>
                 </div>
             </div>
         </div>
     </section>
 
-    <!-- ABA 1: SIMULAR CRUZA -->
+    <!-- ==================== ABA 1: SIMULAR CRUZA ==================== -->
     <main id="tab-calculator" class="tab-content active">
         <div class="parents-grid">
             <!-- PAI 1 -->
             <section class="panel parent-panel" aria-label="Pai 1">
                 <div class="panel-head">
-                    <div class="panel-title-group">
-                        <span class="parent-tag p1">PAI 1</span>
-                        <span class="lifespan-badge" id="p1-lifespan-badge">⏳ -- sem</span>
+                    <div class="panel-identity">
+                        <button type="button" class="avatar-trigger" id="p1-avatar-btn" title="Clique para escolher a raça visualmente">
+                            <span id="p1-avatar-slot"></span>
+                        </button>
+                        <div>
+                            <div class="panel-title-group">
+                                <span class="parent-tag p1">PAI 1</span>
+                                <span class="lifespan-badge" id="p1-lifespan-badge">-- sem</span>
+                            </div>
+                            <div class="parent-breed-caption" id="p1-breed-caption">Selecione uma raça</div>
+                        </div>
                     </div>
-                    <button type="button" class="btn btn-ghost btn-xs" id="p1-save-freezer" title="Salvar este monstro na Geladeira Virtual">
-                        ❄️ Salvar
-                    </button>
+                    <div class="panel-head-actions">
+                        <button type="button" class="btn btn-ghost btn-xs" id="p1-open-picker" title="Abrir galeria visual de raças">
+                            <span class="btn-icon" data-ui-icon="grid"></span>
+                            <span>Galeria</span>
+                        </button>
+                        <button type="button" class="btn btn-ghost btn-xs" id="p1-save-freezer" title="Salvar este monstro na Geladeira Virtual">
+                            <span class="btn-icon" data-ui-icon="snowflake"></span>
+                            <span>Salvar</span>
+                        </button>
+                    </div>
                 </div>
 
                 <label class="drop-zone" id="drop-zone-1">
-                    <span>📂 Importar do arquivo <code>.sav</code> (clique ou arraste)</span>
+                    <span class="btn-icon" data-ui-icon="upload"></span>
+                    <span>Importar do arquivo <code>.sav</code> (clique ou arraste)</span>
                     <input type="file" id="save-input1" accept=".sav" hidden>
                 </label>
 
@@ -116,8 +151,11 @@
                 </div>
 
                 <div class="field-group">
-                    <label for="p1-search">Filtrar Raça <span class="hint-inline">★ Inicial · 🔒 Desbloqueável</span></label>
-                    <input type="search" id="p1-search" class="search-input" placeholder="🔍 Digite para buscar (ex: Tiger, Mocchi, Golem)...">
+                    <label for="p1-search">Filtrar Raça <span class="hint-inline">Inicial vs Desbloqueável</span></label>
+                    <div class="search-wrap">
+                        <span class="search-ico" data-ui-icon="search"></span>
+                        <input type="search" id="p1-search" class="search-input" placeholder="Buscar raça (ex: Tiger, Mocchi, Golem)...">
+                    </div>
                 </div>
 
                 <div class="breed-row">
@@ -133,7 +171,7 @@
 
                 <div class="preset-bar">
                     <span>Preencher rápido:</span>
-                    <button type="button" class="chip-btn" data-preset-parent="1" data-preset-mode="base">↺ Base</button>
+                    <button type="button" class="chip-btn" data-preset-parent="1" data-preset-mode="base">Base</button>
                     <button type="button" class="chip-btn" data-preset-parent="1" data-preset-mode="mid">~350</button>
                     <button type="button" class="chip-btn" data-preset-parent="1" data-preset-mode="high">~650</button>
                     <button type="button" class="chip-btn" data-preset-parent="1" data-preset-mode="max">~900</button>
@@ -141,32 +179,32 @@
 
                 <div class="stats-grid">
                     <div class="stat-box">
-                        <label for="p1-life">❤ Life</label>
+                        <label for="p1-life"><span class="stat-ico" data-stat-icon="0"></span> Life</label>
                         <input type="number" id="p1-life" min="0" max="999">
                         <div class="stat-bar"><div class="stat-bar-fill c-life" id="p1-life-bar"></div></div>
                     </div>
                     <div class="stat-box">
-                        <label for="p1-pow">💪 Power</label>
+                        <label for="p1-pow"><span class="stat-ico" data-stat-icon="1"></span> Power</label>
                         <input type="number" id="p1-pow" min="0" max="999">
                         <div class="stat-bar"><div class="stat-bar-fill c-pow" id="p1-pow-bar"></div></div>
                     </div>
                     <div class="stat-box">
-                        <label for="p1-int">🧠 Intel</label>
+                        <label for="p1-int"><span class="stat-ico" data-stat-icon="2"></span> Intel</label>
                         <input type="number" id="p1-int" min="0" max="999">
                         <div class="stat-bar"><div class="stat-bar-fill c-int" id="p1-int-bar"></div></div>
                     </div>
                     <div class="stat-box">
-                        <label for="p1-skl">🎯 Skill</label>
+                        <label for="p1-skl"><span class="stat-ico" data-stat-icon="3"></span> Skill</label>
                         <input type="number" id="p1-skl" min="0" max="999">
                         <div class="stat-bar"><div class="stat-bar-fill c-skl" id="p1-skl-bar"></div></div>
                     </div>
                     <div class="stat-box">
-                        <label for="p1-spd">⚡ Speed</label>
+                        <label for="p1-spd"><span class="stat-ico" data-stat-icon="4"></span> Speed</label>
                         <input type="number" id="p1-spd" min="0" max="999">
                         <div class="stat-bar"><div class="stat-bar-fill c-spd" id="p1-spd-bar"></div></div>
                     </div>
                     <div class="stat-box">
-                        <label for="p1-def">🛡 Defense</label>
+                        <label for="p1-def"><span class="stat-ico" data-stat-icon="5"></span> Defense</label>
                         <input type="number" id="p1-def" min="0" max="999">
                         <div class="stat-bar"><div class="stat-bar-fill c-def" id="p1-def-bar"></div></div>
                     </div>
@@ -174,8 +212,8 @@
 
                 <details class="genetic-accordion">
                     <summary>
-                        <span>🧬 Ver detalhes genéticos (multiplicadores e ordem)</span>
-                        <span class="tooltip-dot" title="Mostra os multiplicadores ocultos da raça (A=2.0x até E=0.0x) e como o jogo ordena seus stats na fusão.">?</span>
+                        <span>Ver detalhes genéticos (multiplicadores e ordem)</span>
+                        <span class="tooltip-dot" title="Mostra os multiplicadores ocultos da raça (A=2.0x até E=0.0x) e como o jogo ordena seus status na fusão.">?</span>
                     </summary>
                     <div class="genetic-body" id="p1-genetic-details"></div>
                 </details>
@@ -184,28 +222,47 @@
             <!-- PAI 2 -->
             <section class="panel parent-panel" aria-label="Pai 2">
                 <div class="panel-head">
-                    <div class="panel-title-group">
-                        <span class="parent-tag p2">PAI 2</span>
-                        <span class="lifespan-badge" id="p2-lifespan-badge">⏳ -- sem</span>
+                    <div class="panel-identity">
+                        <button type="button" class="avatar-trigger" id="p2-avatar-btn" title="Clique para escolher a raça visualmente">
+                            <span id="p2-avatar-slot"></span>
+                        </button>
+                        <div>
+                            <div class="panel-title-group">
+                                <span class="parent-tag p2">PAI 2</span>
+                                <span class="lifespan-badge" id="p2-lifespan-badge">-- sem</span>
+                            </div>
+                            <div class="parent-breed-caption" id="p2-breed-caption">Selecione uma raça</div>
+                        </div>
                     </div>
-                    <button type="button" class="btn btn-ghost btn-xs" id="p2-save-freezer" title="Salvar este monstro na Geladeira Virtual">
-                        ❄️ Salvar
-                    </button>
+                    <div class="panel-head-actions">
+                        <button type="button" class="btn btn-ghost btn-xs" id="p2-open-picker" title="Abrir galeria visual de raças">
+                            <span class="btn-icon" data-ui-icon="grid"></span>
+                            <span>Galeria</span>
+                        </button>
+                        <button type="button" class="btn btn-ghost btn-xs" id="p2-save-freezer" title="Salvar este monstro na Geladeira Virtual">
+                            <span class="btn-icon" data-ui-icon="snowflake"></span>
+                            <span>Salvar</span>
+                        </button>
+                    </div>
                 </div>
 
                 <label class="drop-zone" id="drop-zone-2">
-                    <span>📂 Importar do arquivo <code>.sav</code> (clique ou arraste)</span>
+                    <span class="btn-icon" data-ui-icon="upload"></span>
+                    <span>Importar do arquivo <code>.sav</code> (clique ou arraste)</span>
                     <input type="file" id="save-input2" accept=".sav" hidden>
                 </label>
 
                 <div class="field-group">
                     <label for="p2-name">Nome do Monstro <span class="opt-label">(opcional)</span></label>
-                    <input type="text" id="p2-name" placeholder="Ex: Marigold" maxlength="24">
+                    <input type="text" id="p2-name" placeholder="Ex: Rex" maxlength="24">
                 </div>
 
                 <div class="field-group">
-                    <label for="p2-search">Filtrar Raça <span class="hint-inline">★ Inicial · 🔒 Desbloqueável</span></label>
-                    <input type="search" id="p2-search" class="search-input" placeholder="🔍 Digite para buscar (ex: Zuum, Suezo, Pixie)...">
+                    <label for="p2-search">Filtrar Raça <span class="hint-inline">Inicial vs Desbloqueável</span></label>
+                    <div class="search-wrap">
+                        <span class="search-ico" data-ui-icon="search"></span>
+                        <input type="search" id="p2-search" class="search-input" placeholder="Buscar raça (ex: Zuum, Suezo, Pixie)...">
+                    </div>
                 </div>
 
                 <div class="breed-row">
@@ -221,7 +278,7 @@
 
                 <div class="preset-bar">
                     <span>Preencher rápido:</span>
-                    <button type="button" class="chip-btn" data-preset-parent="2" data-preset-mode="base">↺ Base</button>
+                    <button type="button" class="chip-btn" data-preset-parent="2" data-preset-mode="base">Base</button>
                     <button type="button" class="chip-btn" data-preset-parent="2" data-preset-mode="mid">~350</button>
                     <button type="button" class="chip-btn" data-preset-parent="2" data-preset-mode="high">~650</button>
                     <button type="button" class="chip-btn" data-preset-parent="2" data-preset-mode="max">~900</button>
@@ -229,32 +286,32 @@
 
                 <div class="stats-grid">
                     <div class="stat-box">
-                        <label for="p2-life">❤ Life</label>
+                        <label for="p2-life"><span class="stat-ico" data-stat-icon="0"></span> Life</label>
                         <input type="number" id="p2-life" min="0" max="999">
                         <div class="stat-bar"><div class="stat-bar-fill c-life" id="p2-life-bar"></div></div>
                     </div>
                     <div class="stat-box">
-                        <label for="p2-pow">💪 Power</label>
+                        <label for="p2-pow"><span class="stat-ico" data-stat-icon="1"></span> Power</label>
                         <input type="number" id="p2-pow" min="0" max="999">
                         <div class="stat-bar"><div class="stat-bar-fill c-pow" id="p2-pow-bar"></div></div>
                     </div>
                     <div class="stat-box">
-                        <label for="p2-int">🧠 Intel</label>
+                        <label for="p2-int"><span class="stat-ico" data-stat-icon="2"></span> Intel</label>
                         <input type="number" id="p2-int" min="0" max="999">
                         <div class="stat-bar"><div class="stat-bar-fill c-int" id="p2-int-bar"></div></div>
                     </div>
                     <div class="stat-box">
-                        <label for="p2-skl">🎯 Skill</label>
+                        <label for="p2-skl"><span class="stat-ico" data-stat-icon="3"></span> Skill</label>
                         <input type="number" id="p2-skl" min="0" max="999">
                         <div class="stat-bar"><div class="stat-bar-fill c-skl" id="p2-skl-bar"></div></div>
                     </div>
                     <div class="stat-box">
-                        <label for="p2-spd">⚡ Speed</label>
+                        <label for="p2-spd"><span class="stat-ico" data-stat-icon="4"></span> Speed</label>
                         <input type="number" id="p2-spd" min="0" max="999">
                         <div class="stat-bar"><div class="stat-bar-fill c-spd" id="p2-spd-bar"></div></div>
                     </div>
                     <div class="stat-box">
-                        <label for="p2-def">🛡 Defense</label>
+                        <label for="p2-def"><span class="stat-ico" data-stat-icon="5"></span> Defense</label>
                         <input type="number" id="p2-def" min="0" max="999">
                         <div class="stat-bar"><div class="stat-bar-fill c-def" id="p2-def-bar"></div></div>
                     </div>
@@ -262,8 +319,8 @@
 
                 <details class="genetic-accordion">
                     <summary>
-                        <span>🧬 Ver detalhes genéticos (multiplicadores e ordem)</span>
-                        <span class="tooltip-dot" title="Mostra os multiplicadores ocultos da raça (A=2.0x até E=0.0x) e como o jogo ordena seus stats na fusão.">?</span>
+                        <span>Ver detalhes genéticos (multiplicadores e ordem)</span>
+                        <span class="tooltip-dot" title="Mostra os multiplicadores ocultos da raça (A=2.0x até E=0.0x) e como o jogo ordena seus status na fusão.">?</span>
                     </summary>
                     <div class="genetic-body" id="p2-genetic-details"></div>
                 </details>
@@ -275,13 +332,14 @@
             <div class="additives-row">
                 <div class="field-group additive-select-wrap">
                     <label for="secret-seasoning">
-                        🪄 Item usado na fusão <span class="tooltip-dot" title="Secret Seasonings garantem raças raras; Disc Chips dão bônus direto no nascimento.">?</span>
+                        <span>Item usado na fusão</span>
+                        <span class="tooltip-dot" title="Secret Seasonings garantem raças raras; Disc Chips dão bônus direto no nascimento.">?</span>
                     </label>
                     <select id="secret-seasoning"></select>
                 </div>
 
                 <div class="peaches-wrap">
-                    <span class="peaches-label">🍑 Projeção de Pêssegos (pós-nascimento)</span>
+                    <span class="peaches-label">Projeção de Pêssegos (pós-nascimento)</span>
                     <div class="peaches-checks">
                         <label class="check-pill">
                             <input type="checkbox" id="opt-golden-peach">
@@ -299,17 +357,25 @@
 
             <div class="actions-bar">
                 <button type="button" class="btn btn-primary btn-lg" id="btn-combine">
-                    ⚗️ Calcular Análise Completa
+                    <span class="btn-icon" data-ui-icon="combine"></span>
+                    <span>Calcular Análise Completa</span>
                 </button>
                 <div class="secondary-actions">
                     <button type="button" class="btn btn-ghost" id="btn-swap-parents" title="Trocar Pai 1 com Pai 2">
-                        ⇄ Inverter Pais
+                        <span class="btn-icon" data-ui-icon="swap"></span>
+                        <span>Inverter Pais</span>
                     </button>
                     <button type="button" class="btn btn-accent-ghost" id="btn-optimize-p2" title="Calcula o mínimo que o Pai 2 atual precisa treinar para bater com o Pai 1">
-                        ✨ Otimizar Pai 2
+                        <span class="btn-icon" data-ui-icon="sparkles"></span>
+                        <span>Otimizar Pai 2</span>
+                    </button>
+                    <button type="button" class="btn btn-ghost" id="btn-send-p1-explorer" title="Abrir o Pai 1 atual na aba Explorar com 1 Monstro">
+                        <span class="btn-icon" data-ui-icon="compass"></span>
+                        <span>Explorar só com Pai 1</span>
                     </button>
                     <button type="button" class="btn btn-ghost" id="btn-share-combo" title="Gerar link compartilhável desta cruza">
-                        🔗 Copiar Link
+                        <span class="btn-icon" data-ui-icon="link"></span>
+                        <span>Copiar Link</span>
                     </button>
                 </div>
             </div>
@@ -321,46 +387,229 @@
         </section>
     </main>
 
-    <!-- ABA 2: ACHAR PARCEIRO (ADVISOR) -->
-    <main id="tab-advisor" class="tab-content">
-        <section class="panel">
-            <div class="section-heading">
-                <div>
-                    <h2>🧭 Achar Parceiro Ideal (Breeding Advisor)</h2>
-                    <p class="panel-lead">Analisamos o seu <strong>Pai 1</strong> e buscamos as combinações que exigem o <strong>menor treino possível</strong> no Pai 2 para atingir compatibilidade máxima.</p>
+    <!-- ==================== ABA 2: EXPLORAR COM 1 MONSTRO ==================== -->
+    <main id="tab-explorer" class="tab-content">
+        <div class="explorer-top-grid">
+            <!-- PASSO 1: SEU MONSTRO TREINADO -->
+            <section class="panel">
+                <div class="panel-head">
+                    <div class="panel-identity">
+                        <button type="button" class="avatar-trigger" id="exp-avatar-btn" title="Clique para escolher a raça visualmente">
+                            <span id="exp-avatar-slot"></span>
+                        </button>
+                        <div>
+                            <span class="chip-eyebrow">PASSO 1</span>
+                            <h2>Seu Monstro Treinado</h2>
+                            <div class="parent-breed-caption" id="exp-breed-caption">Informe a raça e os status atuais</div>
+                        </div>
+                    </div>
+                    <div class="panel-head-actions">
+                        <button type="button" class="btn btn-ghost btn-xs" id="exp-pull-p1" title="Copiar raça e status do Pai 1">
+                            <span class="btn-icon" data-ui-icon="download"></span>
+                            <span>Puxar Pai 1</span>
+                        </button>
+                        <button type="button" class="btn btn-ghost btn-xs" id="exp-open-freezer" title="Escolher um monstro da Geladeira">
+                            <span class="btn-icon" data-ui-icon="snowflake"></span>
+                            <span>Geladeira</span>
+                        </button>
+                        <label class="btn btn-ghost btn-xs" style="cursor:pointer;" title="Importar de um arquivo .sav">
+                            <span class="btn-icon" data-ui-icon="upload"></span>
+                            <span>.sav</span>
+                            <input type="file" id="exp-save-input" accept=".sav" hidden>
+                        </label>
+                    </div>
                 </div>
-            </div>
 
-            <div id="adv-parent1-summary" class="adv-summary-box"></div>
+                <div class="explorer-form-row">
+                    <div class="field-group">
+                        <label for="exp-name">Nome <span class="opt-label">(opcional)</span></label>
+                        <input type="text" id="exp-name" placeholder="Ex: Meu Tiger" maxlength="24">
+                    </div>
+                    <div class="field-group">
+                        <label for="exp-search">Filtrar Raça</label>
+                        <div class="search-wrap">
+                            <span class="search-ico" data-ui-icon="search"></span>
+                            <input type="search" id="exp-search" class="search-input" placeholder="Buscar raça...">
+                        </div>
+                    </div>
+                </div>
 
-            <div class="tool-controls-row">
-                <label class="switch-pill">
-                    <input type="checkbox" class="starter-only-toggle">
-                    <span>🌱 Apenas raças iniciais (modo iniciante)</span>
-                </label>
-                <button type="button" class="btn btn-primary" id="btn-run-advisor">
-                    🧭 Buscar Melhores Parceiros
-                </button>
-            </div>
-        </section>
+                <div class="breed-row">
+                    <div class="field-group">
+                        <label for="exp-main">Raça Principal</label>
+                        <select id="exp-main"></select>
+                    </div>
+                    <div class="field-group">
+                        <label for="exp-sub">Sub-Raça</label>
+                        <select id="exp-sub"></select>
+                    </div>
+                </div>
 
-        <div id="adv-results"></div>
+                <div class="preset-bar">
+                    <span>Preencher:</span>
+                    <button type="button" class="chip-btn" data-preset-exp="base">Base</button>
+                    <button type="button" class="chip-btn" data-preset-exp="mid">~350</button>
+                    <button type="button" class="chip-btn" data-preset-exp="high">~650</button>
+                    <button type="button" class="chip-btn" data-preset-exp="max">~900</button>
+                    <button type="button" class="chip-btn" id="exp-open-picker">Escolher na Galeria</button>
+                </div>
+
+                <div class="stats-grid">
+                    <div class="stat-box">
+                        <label for="exp-life"><span class="stat-ico" data-stat-icon="0"></span> Life</label>
+                        <input type="number" id="exp-life" min="0" max="999">
+                        <div class="stat-bar"><div class="stat-bar-fill c-life" id="exp-life-bar"></div></div>
+                    </div>
+                    <div class="stat-box">
+                        <label for="exp-pow"><span class="stat-ico" data-stat-icon="1"></span> Power</label>
+                        <input type="number" id="exp-pow" min="0" max="999">
+                        <div class="stat-bar"><div class="stat-bar-fill c-pow" id="exp-pow-bar"></div></div>
+                    </div>
+                    <div class="stat-box">
+                        <label for="exp-int"><span class="stat-ico" data-stat-icon="2"></span> Intel</label>
+                        <input type="number" id="exp-int" min="0" max="999">
+                        <div class="stat-bar"><div class="stat-bar-fill c-int" id="exp-int-bar"></div></div>
+                    </div>
+                    <div class="stat-box">
+                        <label for="exp-skl"><span class="stat-ico" data-stat-icon="3"></span> Skill</label>
+                        <input type="number" id="exp-skl" min="0" max="999">
+                        <div class="stat-bar"><div class="stat-bar-fill c-skl" id="exp-skl-bar"></div></div>
+                    </div>
+                    <div class="stat-box">
+                        <label for="exp-spd"><span class="stat-ico" data-stat-icon="4"></span> Speed</label>
+                        <input type="number" id="exp-spd" min="0" max="999">
+                        <div class="stat-bar"><div class="stat-bar-fill c-spd" id="exp-spd-bar"></div></div>
+                    </div>
+                    <div class="stat-box">
+                        <label for="exp-def"><span class="stat-ico" data-stat-icon="5"></span> Defense</label>
+                        <input type="number" id="exp-def" min="0" max="999">
+                        <div class="stat-bar"><div class="stat-bar-fill c-def" id="exp-def-bar"></div></div>
+                    </div>
+                </div>
+
+                <div class="exp-summary-strip" id="exp-monster-summary"></div>
+            </section>
+
+            <!-- PASSO 2: O QUE VOCÊ BUSCA? -->
+            <section class="panel explorer-goal-panel">
+                <div class="section-heading">
+                    <div>
+                        <span class="chip-eyebrow">PASSO 2</span>
+                        <h2>O que você quer priorizar no filhote?</h2>
+                    </div>
+                </div>
+
+                <div class="goal-block">
+                    <div class="goal-label-row">
+                        <label>Foco em Status <span class="opt-label">(clique para marcar 1 ou mais)</span></label>
+                        <button type="button" class="chip-btn active" id="exp-focus-all">Equilibrado (Todos)</button>
+                    </div>
+                    <div class="focus-chips-grid" id="exp-focus-chips">
+                        <button type="button" class="focus-chip" data-exp-focus="0">
+                            <span class="stat-ico" data-stat-icon="0"></span>
+                            <span>Life</span>
+                        </button>
+                        <button type="button" class="focus-chip" data-exp-focus="1">
+                            <span class="stat-ico" data-stat-icon="1"></span>
+                            <span>Power</span>
+                        </button>
+                        <button type="button" class="focus-chip" data-exp-focus="2">
+                            <span class="stat-ico" data-stat-icon="2"></span>
+                            <span>Intel</span>
+                        </button>
+                        <button type="button" class="focus-chip" data-exp-focus="3">
+                            <span class="stat-ico" data-stat-icon="3"></span>
+                            <span>Skill</span>
+                        </button>
+                        <button type="button" class="focus-chip" data-exp-focus="4">
+                            <span class="stat-ico" data-stat-icon="4"></span>
+                            <span>Speed</span>
+                        </button>
+                        <button type="button" class="focus-chip" data-exp-focus="5">
+                            <span class="stat-ico" data-stat-icon="5"></span>
+                            <span>Defense</span>
+                        </button>
+                    </div>
+                    <p class="helper-line">Marque 1 ou mais status que você quer altos no nascimento — os outros serão ignorados na busca.</p>
+                </div>
+
+                <div class="goal-block">
+                    <label>Modo de Exibição</label>
+                    <div class="segmented-control" id="exp-mode-control">
+                        <button type="button" class="seg-btn active" data-exp-mode="compare">Comparar Cru vs Treinado</button>
+                        <button type="button" class="seg-btn" data-exp-mode="raw">Só Parceiro Cru (0 treino)</button>
+                        <button type="button" class="seg-btn" data-exp-mode="trained">Só Otimizado</button>
+                    </div>
+                </div>
+
+                <div class="explorer-filters-grid">
+                    <div class="field-group">
+                        <label for="exp-target-child">Filtrar filhote gerado</label>
+                        <select id="exp-target-child"></select>
+                    </div>
+                    <div class="field-group">
+                        <label for="exp-sort">Ordenar sugestões por</label>
+                        <select id="exp-sort">
+                            <option value="smart">Recomendação Inteligente</option>
+                            <option value="focus">Maior valor nos status focados</option>
+                            <option value="raw">Melhor resultado Cru (sem treinar)</option>
+                            <option value="score">Maior compatibilidade (Dadge)</option>
+                            <option value="effort">Menor esforço de treino</option>
+                            <option value="lifespan">Maior expectativa de vida</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="explorer-toggles-row">
+                    <label class="switch-pill">
+                        <input type="checkbox" class="starter-only-toggle">
+                        <span>Apenas raças iniciais</span>
+                    </label>
+                    <label class="switch-pill">
+                        <input type="checkbox" id="exp-pure-only" checked>
+                        <span>Só parceiros puros (fácil no Shrine)</span>
+                    </label>
+                </div>
+
+                <div class="explorer-cta-row">
+                    <button type="button" class="btn btn-primary btn-lg" id="btn-run-explorer">
+                        <span class="btn-icon" data-ui-icon="compass"></span>
+                        <span>Buscar Melhores Cruzas</span>
+                    </button>
+                </div>
+            </section>
+        </div>
+
+        <div id="exp-results"></div>
     </main>
 
-    <!-- ABA 3: PLANEJAR FILHOTE (TARGET BREEDER) -->
+    <!-- ==================== ABA 3: PLANEJAR FILHOTE ==================== -->
     <main id="tab-target" class="tab-content">
         <section class="panel">
             <div class="section-heading">
-                <div>
-                    <h2>🎯 Planejar Filhote (Target Breeder)</h2>
-                    <p class="panel-lead">Escolha qual monstro você quer criar e os status aproximados de nascimento. Calculamos os <strong>dois pais ideais</strong> com score 100% validado.</p>
+                <div class="panel-identity">
+                    <button type="button" class="avatar-trigger" id="tgt-avatar-btn" title="Clique para escolher a raça desejada">
+                        <span id="tgt-avatar-slot"></span>
+                    </button>
+                    <div>
+                        <span class="chip-eyebrow">PLANEJAMENTO REVERSO</span>
+                        <h2>Planejar Filhote Ideal</h2>
+                        <p class="panel-lead">Escolha qual monstro você quer criar e os status aproximados de nascimento. Calculamos os dois pais ideais com score validado.</p>
+                    </div>
                 </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="tgt-open-picker">
+                    <span class="btn-icon" data-ui-icon="grid"></span>
+                    <span>Galeria de Raças</span>
+                </button>
             </div>
 
             <div class="target-form-box">
                 <div class="field-group">
                     <label for="tgt-search">1. Escolha a raça do filhote desejado</label>
-                    <input type="search" id="tgt-search" class="search-input" placeholder="🔍 Filtrar raça desejada...">
+                    <div class="search-wrap">
+                        <span class="search-ico" data-ui-icon="search"></span>
+                        <input type="search" id="tgt-search" class="search-input" placeholder="Filtrar raça desejada...">
+                    </div>
                 </div>
 
                 <div class="breed-row">
@@ -376,51 +625,98 @@
 
                 <div class="preset-bar" style="margin-top:16px;">
                     <span>2. Perfil de meta (ou edite abaixo):</span>
-                    <button type="button" class="chip-btn" data-target-preset="starter">🌱 Iniciante</button>
-                    <button type="button" class="chip-btn active" data-target-preset="balanced">⚖️ Equilibrado</button>
-                    <button type="button" class="chip-btn" data-target-preset="competitive">🏆 Competitivo</button>
+                    <button type="button" class="chip-btn" data-target-preset="starter">Iniciante</button>
+                    <button type="button" class="chip-btn active" data-target-preset="balanced">Equilibrado</button>
+                    <button type="button" class="chip-btn" data-target-preset="competitive">Competitivo</button>
                 </div>
 
                 <div class="stats-grid" style="margin-top:12px;">
-                    <div class="stat-box"><label for="tgt-life">❤ Life</label><input type="number" id="tgt-life" min="1" max="999" value="180"></div>
-                    <div class="stat-box"><label for="tgt-pow">💪 Power</label><input type="number" id="tgt-pow" min="1" max="999" value="180"></div>
-                    <div class="stat-box"><label for="tgt-int">🧠 Intel</label><input type="number" id="tgt-int" min="1" max="999" value="180"></div>
-                    <div class="stat-box"><label for="tgt-skl">🎯 Skill</label><input type="number" id="tgt-skl" min="1" max="999" value="220"></div>
-                    <div class="stat-box"><label for="tgt-spd">⚡ Speed</label><input type="number" id="tgt-spd" min="1" max="999" value="220"></div>
-                    <div class="stat-box"><label for="tgt-def">🛡 Defense</label><input type="number" id="tgt-def" min="1" max="999" value="160"></div>
+                    <div class="stat-box"><label for="tgt-life"><span class="stat-ico" data-stat-icon="0"></span> Life</label><input type="number" id="tgt-life" min="1" max="999" value="180"></div>
+                    <div class="stat-box"><label for="tgt-pow"><span class="stat-ico" data-stat-icon="1"></span> Power</label><input type="number" id="tgt-pow" min="1" max="999" value="180"></div>
+                    <div class="stat-box"><label for="tgt-int"><span class="stat-ico" data-stat-icon="2"></span> Intel</label><input type="number" id="tgt-int" min="1" max="999" value="180"></div>
+                    <div class="stat-box"><label for="tgt-skl"><span class="stat-ico" data-stat-icon="3"></span> Skill</label><input type="number" id="tgt-skl" min="1" max="999" value="220"></div>
+                    <div class="stat-box"><label for="tgt-spd"><span class="stat-ico" data-stat-icon="4"></span> Speed</label><input type="number" id="tgt-spd" min="1" max="999" value="220"></div>
+                    <div class="stat-box"><label for="tgt-def"><span class="stat-ico" data-stat-icon="5"></span> Defense</label><input type="number" id="tgt-def" min="1" max="999" value="160"></div>
                 </div>
             </div>
 
             <div class="tool-controls-row">
                 <label class="switch-pill">
                     <input type="checkbox" class="starter-only-toggle">
-                    <span>🌱 Apenas raças iniciais (modo iniciante)</span>
+                    <span>Apenas raças iniciais (modo iniciante)</span>
                 </label>
                 <button type="button" class="btn btn-primary" id="btn-run-target">
-                    🎯 Encontrar Pais Ideais
+                    <span class="btn-icon" data-ui-icon="target"></span>
+                    <span>Encontrar Pais Ideais</span>
                 </button>
             </div>
         </section>
 
         <div id="tgt-results"></div>
     </main>
+
+    <!-- ==================== ABA 4: CATÁLOGO DE RAÇAS ==================== -->
+    <main id="tab-dex" class="tab-content">
+        <section class="panel">
+            <div class="section-heading">
+                <div>
+                    <span class="chip-eyebrow">ENCICLOPÉDIA VISUAL</span>
+                    <h2>Catálogo das 38 Raças Oficiais</h2>
+                    <p class="panel-lead">Clique em qualquer monstro para ver o Monster Card oficial, ganhos completos e enviá-lo direto para a Calculadora ou Explorador.</p>
+                </div>
+                <span class="count-pill" id="dex-count">38</span>
+            </div>
+
+            <div class="dex-controls">
+                <div class="search-wrap dex-search-wrap">
+                    <span class="search-ico" data-ui-icon="search"></span>
+                    <input type="search" id="dex-search" class="search-input" placeholder="Buscar por nome ou função (ex: Tiger, Veloz, Tanque)...">
+                </div>
+
+                <div class="dex-filter-group">
+                    <button type="button" class="chip-btn active" data-dex-tier="all">Todas (38)</button>
+                    <button type="button" class="chip-btn" data-dex-tier="starter">Iniciais (18)</button>
+                    <button type="button" class="chip-btn" data-dex-tier="unlock">Desbloqueáveis (20)</button>
+                </div>
+
+                <div class="dex-filter-group">
+                    <span class="dex-filter-label">Ganho A/B em:</span>
+                    <button type="button" class="chip-btn active" data-dex-stat="all">Qualquer</button>
+                    <button type="button" class="chip-btn" data-dex-stat="0">Life</button>
+                    <button type="button" class="chip-btn" data-dex-stat="1">Power</button>
+                    <button type="button" class="chip-btn" data-dex-stat="2">Intel</button>
+                    <button type="button" class="chip-btn" data-dex-stat="3">Skill</button>
+                    <button type="button" class="chip-btn" data-dex-stat="4">Speed</button>
+                    <button type="button" class="chip-btn" data-dex-stat="5">Defense</button>
+                </div>
+            </div>
+        </section>
+
+        <div class="dex-grid" id="dex-grid"></div>
+    </main>
 </div>
 
-<!-- MODAL: GELADEIRA VIRTUAL -->
+<!-- ==================== MODAL: GELADEIRA VIRTUAL ==================== -->
 <div class="modal-backdrop" id="freezer-modal" role="dialog" aria-modal="true" aria-labelledby="freezer-modal-title">
     <div class="modal-card">
         <div class="modal-head">
             <div>
-                <h3 id="freezer-modal-title">❄️ Minha Geladeira Virtual</h3>
-                <p>Salve seus monstros localmente no navegador e carregue como Pai 1 ou Pai 2 com um clique.</p>
+                <h3 id="freezer-modal-title">Minha Geladeira Virtual</h3>
+                <p>Salve seus monstros localmente no navegador e carregue como Pai 1, Pai 2 ou no Explorador.</p>
             </div>
-            <button type="button" class="btn btn-ghost btn-sm" data-close-modal="freezer-modal">✕</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-close-modal="freezer-modal" aria-label="Fechar">
+                <span class="btn-icon" data-ui-icon="close"></span>
+            </button>
         </div>
 
         <div class="modal-toolbar">
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-export-freezer">📤 Exportar JSON</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-export-freezer">
+                <span class="btn-icon" data-ui-icon="download"></span>
+                <span>Exportar JSON</span>
+            </button>
             <label class="btn btn-ghost btn-sm" style="cursor:pointer;">
-                📥 Importar JSON
+                <span class="btn-icon" data-ui-icon="upload"></span>
+                <span>Importar JSON</span>
                 <input type="file" id="freezer-import-input" accept=".json,application/json" hidden>
             </label>
         </div>
@@ -429,27 +725,79 @@
     </div>
 </div>
 
-<!-- MODAL: SELEÇÃO DE MONSTRO DO .SAV -->
+<!-- ==================== MODAL: SELEÇÃO DE MONSTRO DO .SAV ==================== -->
 <div class="modal-backdrop" id="sav-modal" role="dialog" aria-modal="true" aria-labelledby="sav-modal-title">
     <div class="modal-card">
         <div class="modal-head">
             <div>
-                <h3 id="sav-modal-title">📂 Monstros encontrados no Save</h3>
+                <h3 id="sav-modal-title">Monstros encontrados no Save</h3>
                 <p>Selecione qual monstro deseja carregar do seu arquivo <code>.sav</code>.</p>
             </div>
-            <button type="button" class="btn btn-ghost btn-sm" data-close-modal="sav-modal">✕</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-close-modal="sav-modal" aria-label="Fechar">
+                <span class="btn-icon" data-ui-icon="close"></span>
+            </button>
         </div>
         <div class="modal-list" id="sav-monster-list"></div>
     </div>
 </div>
 
+<!-- ==================== MODAL: SELETOR VISUAL DE RAÇAS ==================== -->
+<div class="modal-backdrop" id="breed-picker-modal" role="dialog" aria-modal="true" aria-labelledby="picker-modal-title">
+    <div class="modal-card modal-card-wide">
+        <div class="modal-head">
+            <div>
+                <h3 id="picker-modal-title">Selecionar Raça</h3>
+                <p id="picker-modal-sub">Escolha a raça principal ou sub-raça pelo retrato oficial.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-close-modal="breed-picker-modal" aria-label="Fechar">
+                <span class="btn-icon" data-ui-icon="close"></span>
+            </button>
+        </div>
+
+        <div class="picker-toolbar">
+            <div class="segmented-control" id="picker-slot-control">
+                <button type="button" class="seg-btn active" data-picker-slot="main">Raça Principal</button>
+                <button type="button" class="seg-btn" data-picker-slot="sub">Sub-Raça</button>
+            </div>
+            <div class="search-wrap" style="flex:1; min-width:200px;">
+                <span class="search-ico" data-ui-icon="search"></span>
+                <input type="search" id="picker-search" class="search-input" placeholder="Buscar raça...">
+            </div>
+            <label class="switch-pill">
+                <input type="checkbox" id="picker-starter-only">
+                <span>Só iniciais</span>
+            </label>
+        </div>
+
+        <div class="picker-grid" id="picker-grid"></div>
+    </div>
+</div>
+
+<!-- ==================== MODAL: DETALHES DO CATÁLOGO ==================== -->
+<div class="modal-backdrop" id="dex-detail-modal" role="dialog" aria-modal="true" aria-labelledby="dex-detail-title">
+    <div class="modal-card modal-card-wide">
+        <div class="modal-head">
+            <div>
+                <h3 id="dex-detail-title">Detalhes da Raça</h3>
+                <p id="dex-detail-sub"></p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-close-modal="dex-detail-modal" aria-label="Fechar">
+                <span class="btn-icon" data-ui-icon="close"></span>
+            </button>
+        </div>
+        <div id="dex-detail-body"></div>
+    </div>
+</div>
+
 <!-- Scripts clássicos em ordem (compatível com file:// e servidores estáticos) -->
-<script src="js/data.js?v=20"></script>
-<script src="js/breeding.js?v=20"></script>
-<script src="js/advisor.js?v=20"></script>
-<script src="js/target.js?v=20"></script>
-<script src="js/save_parser.js?v=20"></script>
-<script src="js/storage.js?v=20"></script>
-<script src="js/ui.js?v=20"></script>
+<script src="js/data.js?v=30"></script>
+<script src="js/icons.js?v=30"></script>
+<script src="js/breeding.js?v=30"></script>
+<script src="js/advisor.js?v=30"></script>
+<script src="js/explorer.js?v=30"></script>
+<script src="js/target.js?v=30"></script>
+<script src="js/save_parser.js?v=30"></script>
+<script src="js/storage.js?v=30"></script>
+<script src="js/ui.js?v=30"></script>
 </body>
 </html>
