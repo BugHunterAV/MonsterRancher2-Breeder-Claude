@@ -14,6 +14,7 @@ const variations = require('../js/variations_data.js');
 const unlocks = require('../js/unlocks_data.js');
 const data = require('../js/data.js');
 const icons = require('../js/icons.js');
+const gameIcons = require('../js/game_icons.js');
 const breeding = require('../js/breeding.js');
 const advisor = require('../js/advisor.js');
 const explorer = require('../js/explorer.js');
@@ -391,9 +392,19 @@ function verifyCopilotEngine() {
     const primeEval = copilot.evaluateCopilot(primeSnap, { spoilerMode: 'minmax', goalMode: 'competitive' });
     assert.equal(primeEval.ready, true);
     assert.equal(primeEval.mode, 'prime_push');
-    assert.ok(primeEval.alerts.some(a => a.title.includes('Golden Peach')), 'Deve alertar sobre Golden Peach no Prime');
+    assert.ok(primeEval.alerts.some(a => a.title.includes('Golden Peach') && a.priority === 'critical'), 'Deve alertar sobre Golden Peach no Prime');
+    assert.ok(primeEval.afterOutcome && typeof primeEval.afterOutcome.li === 'number', 'Deve retornar afterOutcome com LI previsto');
     assert.equal(primeEval.projection.length, 3);
+    assert.ok('itemId' in primeEval.projection[0] && primeEval.projection[0].drillId, 'Projecao deve incluir itemId e drillId para icones');
     assert.equal(primeEval.metrics.visible, true);
+
+    // Validacao dos icones SVG de jogo (itens e acoes)
+    [23, 18, 5, 8, 4, 26, 27, 7, 0].forEach(id => {
+        assert.ok(gameIcons.item(id).includes('<svg'), `GameIcons.item(${id}) deve retornar SVG`);
+    });
+    ['Run', 'Domino', 'Study', 'Shoot', 'Dodge', 'Endure', 'Pull', 'Meditate', 'Leap', 'Swim', 'rest', 'freeze', 'errantry'].forEach(act => {
+        assert.ok(gameIcons.action(act).includes('<svg'), `GameIcons.action(${act}) deve retornar SVG`);
+    });
 
     // 3. Modo Treinador esconde numeros internos exatos
     const trainerEval = copilot.evaluateCopilot(primeSnap, { spoilerMode: 'trainer', goalMode: 'competitive' });

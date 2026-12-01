@@ -12,6 +12,7 @@
 
     function switchTab(tabId) {
         appState.activeTab = tabId;
+        document.body.classList.toggle('on-copilot-tab', tabId === 'copilot');
         document.querySelectorAll('.tab-btn').forEach(btn => {
             const isActive = btn.dataset.tab === tabId;
             btn.classList.toggle('active', isActive);
@@ -319,6 +320,8 @@
         // Guia rápido
         $('btn-toggle-guide')?.addEventListener('click', () => setGuideVisibility(!appState.guideHidden));
         $('btn-hide-guide')?.addEventListener('click', () => setGuideVisibility(true));
+
+        $('btn-topbar-live')?.addEventListener('click', () => switchTab('copilot'));
 
         // Modais + Escape
         $('btn-open-freezer')?.addEventListener('click', () => UI.openFreezerModal('browse'));

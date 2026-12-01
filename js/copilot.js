@@ -380,7 +380,7 @@
         return best;
     }
 
-    function buildThreeWeekProjection(state, firstItem, firstAction, rankedDrills, spoilerMode) {
+    function buildThreeWeekProjection(state, firstItem, firstAction, firstDrill, rankedDrills, spoilerMode) {
         const weeks = [];
         let cursor = {
             ...state,
@@ -392,6 +392,7 @@
             let chosenItem;
             let chosenAct = act;
             let drillLabel = '';
+            let drillId = chosenAct;
 
             if (step === 0) {
                 chosenItem = firstItem;
@@ -415,16 +416,25 @@
             }
 
             if (chosenAct === 'hard') {
-                const bestHard = rankedDrills.find(d => d.type === 'hard') || rankedDrills[0];
-                drillLabel = `Hard Drill: ${bestHard.name} (+${bestHard.primaryAbbr})`;
+                const bestHard = (step === 0 && firstDrill && firstDrill.type === 'hard')
+                    ? firstDrill
+                    : (rankedDrills.find(d => d.type === 'hard') || rankedDrills[0]);
+                drillId = bestHard ? bestHard.id : 'Pull';
+                drillLabel = `Hard: ${bestHard.name} (+${bestHard.primaryAbbr})`;
             } else if (chosenAct === 'light') {
-                const bestLight = rankedDrills.find(d => d.type === 'light') || rankedDrills[0];
-                drillLabel = `Light Drill: ${bestLight.name} (+${bestLight.primaryAbbr})`;
+                const bestLight = (step === 0 && firstDrill && firstDrill.type === 'light')
+                    ? firstDrill
+                    : (rankedDrills.find(d => d.type === 'light') || rankedDrills[0]);
+                drillId = bestLight ? bestLight.id : 'Shoot';
+                drillLabel = `Light: ${bestLight.name} (+${bestLight.primaryAbbr})`;
             } else if (chosenAct === 'rest') {
-                drillLabel = 'Rest (Recuperacao de vida e energia)';
+                drillId = 'rest';
+                drillLabel = 'Rest (Recuperacao)';
             } else if (chosenAct === 'freeze') {
-                drillLabel = 'Congelar na Geladeira (Meta de cruza pronta)';
+                drillId = 'freeze';
+                drillLabel = 'Congelar na Geladeira';
             } else {
+                drillId = 'tournament';
                 drillLabel = 'Torneio ou Ajuste';
             }
 
@@ -433,8 +443,10 @@
 
             weeks.push({
                 offset: step,
-                title: step === 0 ? 'Esta Semana' : `Semana +${step}`,
+                title: step === 0 ? 'Agora' : `Semana +${step}`,
+                itemId: chosenItem.itemId || 0,
                 itemLabel: chosenItem.label,
+                drillId,
                 actionLabel: drillLabel,
                 actionType: chosenAct,
                 afterZone: sim.zone,
@@ -472,6 +484,8 @@
             const hasGold = state.invIds.has(26);
             alerts.push({
                 level: 'gold',
+                priority: 'critical',
+                itemId: 26,
                 title: 'Janela Ideal de Golden Peach',
                 message: hasGold
                     ? 'Seu monstro esta no auge (Prime) e voce ja tem Golden Peach no inventario! Use para ganhar +50 semanas no pico.'
@@ -481,6 +495,8 @@
             const hasSilver = state.invIds.has(27);
             alerts.push({
                 level: 'gold',
+                priority: 'critical',
+                itemId: 27,
                 title: 'Janela de Silver Peach',
                 message: hasSilver
                     ? 'Voce tem Silver Peach no inventario e ja usou o Golden Peach. Hora ideal para estender +25 semanas.'
@@ -492,18 +508,24 @@
         if (state.itemDislike === 5) {
             alerts.push({
                 level: 'warn',
+                priority: 'critical',
+                itemId: 5,
                 title: 'Odeia Tablets',
                 message: 'Este monstro rejeita Tablets (estresse dispara). O plano substituiu Tablets por alivio com Mint Leaf / Cup Jelly.'
             });
         } else if (state.itemDislike === 23) {
             alerts.push({
                 level: 'warn',
+                priority: 'critical',
+                itemId: 23,
                 title: 'Odeia Nuts Oil',
                 message: 'Rejeita Nuts Oil! O plano priorizou Lump of Ice ou descanso extra em vez de Nuts Oil.'
             });
         } else if (state.itemDislike === 18) {
             alerts.push({
                 level: 'warn',
+                priority: 'critical',
+                itemId: 18,
                 title: 'Odeia Mint Leaf',
                 message: 'Rejeita Mint Leaf! Use Rest ou Cup Jelly para controlar estresse sem irritar o monstro.'
             });
@@ -514,6 +536,8 @@
         if (lowBudget) {
             alerts.push({
                 level: 'info',
+                priority: 'critical',
+                itemId: 0,
                 title: 'Orcamento Apertado',
                 message: `Saldo baixo (${state.money}G). Rota adaptada para rotina economica ou torneio rapido de farm.`
             });
@@ -522,12 +546,16 @@
         if (state.form <= -25) {
             alerts.push({
                 level: 'info',
+                priority: 'secondary',
+                itemId: 2,
                 title: 'Forma Muito Magra',
                 message: 'O monstro esta abaixo do peso ideal; priorize comida nutritiva (Meat/Fish) e evite excesso de treinos pesados seguidos.'
             });
         } else if (state.form >= 25) {
             alerts.push({
                 level: 'info',
+                priority: 'secondary',
+                itemId: 4,
                 title: 'Forma Pesada',
                 message: 'Acima do peso ideal; evite abusar de doces/Cup Jelly fora de hora.'
             });
@@ -536,12 +564,16 @@
         if (state.loyalFear < 20 && state.loyalSpoil > 75) {
             alerts.push({
                 level: 'info',
+                priority: 'secondary',
+                itemId: 0,
                 title: 'Risco de Trapaca no Treino',
                 message: 'Muito mimado com pouco respeito (Fear baixo). De bronca (Scold) se ele falhar ou tentar enganar.'
             });
         } else if (state.loyalFear > 80) {
             alerts.push({
                 level: 'warn',
+                priority: 'secondary',
+                itemId: 0,
                 title: 'Risco de Fuga',
                 message: 'Medo muito alto! Elogie (Praise) quando acertar e evite pressao excessiva.'
             });
@@ -555,6 +587,8 @@
         if (topHard && topHard.swimBug) {
             alerts.push({
                 level: 'info',
+                priority: 'secondary',
+                itemId: 0,
                 title: 'Nota sobre Swim (MR2)',
                 message: 'No MR2, o drill Swim inverte os ganhos de LIF e DEF internamente. O calculo do Copiloto ja considera isso.'
             });
@@ -621,6 +655,8 @@
             reason = 'Ainda antes do Prime: otimo momento para mandar em Errantry e aprender tecnicas sem sacrificar o pico de crescimento.';
             alerts.unshift({
                 level: 'info',
+                priority: 'secondary',
+                itemId: 0,
                 title: 'Melhor Janela para Errantry',
                 message: 'A fase inicial (Crianca/Adolescente) e a hora certa de buscar golpes em Errantry antes de entrar no Prime.'
             });
@@ -658,7 +694,12 @@
             }
         }
 
-        const projection = buildThreeWeekProjection(state, chosenItem, actionType, rankedAll, spoilerMode);
+        const projection = buildThreeWeekProjection(state, chosenItem, actionType, recommendedDrill, rankedAll, spoilerMode);
+        const afterOutcome = simulateActionOutcome(
+            state,
+            chosenItem.itemId || 0,
+            actionType === 'freeze' ? 'rest' : actionType
+        );
 
         // Visibilidade condicionada ao modo Treinador vs Min-Max
         const trainerStatusLabel = currentLI.zone === 'critical'
@@ -707,10 +748,12 @@
             recommendation: {
                 itemId: chosenItem.itemId || 0,
                 itemLabel: chosenItem.label || 'Nenhum item',
+                itemOwned: Boolean(chosenItem.owned),
                 itemCost: chosenItem.cost || 0,
                 actionType,
                 drill: recommendedDrill
             },
+            afterOutcome,
             priorityStats: priorityStats.map(idx => ({ index: idx, abbr: STAT_ABBR[idx], name: STAT_NAMES[idx], grade: GAIN_TO_GRADE[state.growthRates[idx]] })),
             rankedDrills: rankedAll.slice(0, 6),
             alignment: alignmentInfo,

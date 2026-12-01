@@ -1,4 +1,4 @@
-// js/ui/copilot_ui.js — Interface da aba Copiloto Live, Modo Segunda Tela e Save Folder Watcher
+// js/ui/copilot_ui.js — Interface redesenhada da aba Copiloto Live, Modo Segunda Tela e Save Folder Watcher
 (function (root) {
     'use strict';
 
@@ -22,6 +22,11 @@
     let watchDirHandle = null;
     let watchPollTimer = null;
     let watchFileTimestamps = new Map();
+
+    // Para detectar delta ao vivo dos 6 stats entre leituras do mesmo monstro
+    let prevMonsterSig = '';
+    let prevStats = null;
+    let lastStatDeltas = [0, 0, 0, 0, 0, 0];
 
     function persistCopilotPrefs() {
         if (typeof saveCopilotPrefs !== 'function') return;
@@ -57,35 +62,87 @@
     function applySecondScreenMode(enabled) {
         appState.copilot.secondScreen = Boolean(enabled);
         document.body.classList.toggle('second-screen-mode', appState.copilot.secondScreen);
+        document.body.classList.toggle('on-copilot-tab', appState.activeTab === 'copilot');
         const btn = $('cop-btn-second-screen');
         if (btn) {
             btn.classList.toggle('active', appState.copilot.secondScreen);
             const lbl = btn.querySelector('span:last-child');
-            if (lbl) lbl.textContent = appState.copilot.secondScreen ? 'Sair Segunda Tela' : 'Modo Segunda Tela';
+            if (lbl) lbl.textContent = appState.copilot.secondScreen ? 'Sair Segunda Tela' : 'Segunda Tela';
         }
         persistCopilotPrefs();
     }
 
-    function updateConnectionBadge(state, label) {
+    function updateGlobalLiveIndicators(state, shortLabel) {
+        const isIdle = state === 'idle';
+        const topBtn = $('btn-topbar-live');
+        const topDot = $('topbar-live-dot');
+        const topLbl = $('topbar-live-label');
+        if (topBtn) {
+            topBtn.style.display = isIdle ? 'none' : '';
+            topBtn.className = `btn btn-live-pill is-${state}`;
+        }
+        if (topDot) topDot.className = `live-pulse-dot is-${state}`;
+        if (topLbl) topLbl.textContent = shortLabel || 'LIVE';
+
+        const tabBadge = $('tab-copilot-live-badge');
+        const tabDot = $('tab-live-dot');
+        if (tabBadge) {
+            tabBadge.className = isIdle
+                ? 'tab-live-badge'
+                : `tab-live-badge is-active is-${state}`;
+        }
+        if (tabDot) {
+            tabDot.className = isIdle ? 'live-pulse-dot' : `live-pulse-dot is-${state}`;
+        }
+    }
+
+    function setViewShell(connected, waitTitle = '', waitDesc = '') {
+        const setupEl = $('cop-setup-view');
+        const liveShell = $('cop-live-shell');
+        const waitEl = $('cop-waiting-card');
+        const dashEl = $('cop-dashboard');
+
+        if (setupEl) setupEl.style.display = connected ? 'none' : '';
+        if (liveShell) liveShell.style.display = connected ? '' : 'none';
+
+        if (!connected) {
+            if (waitEl) waitEl.style.display = 'none';
+            if (dashEl) dashEl.style.display = 'none';
+            return;
+        }
+
+        if (waitTitle) {
+            if (waitEl) waitEl.style.display = '';
+            if (dashEl) dashEl.style.display = 'none';
+            if ($('cop-waiting-title')) $('cop-waiting-title').textContent = waitTitle;
+            if ($('cop-waiting-desc')) $('cop-waiting-desc').textContent = waitDesc;
+        } else {
+            if (waitEl) waitEl.style.display = 'none';
+        }
+    }
+
+    function updateConnectionBadge(state, label, shortLabel = 'LIVE') {
         appState.copilot.connectionType = state;
         const dot = $('cop-status-dot');
         const txt = $('cop-status-text');
-        if (dot) {
-            dot.className = `cop-status-dot is-${state}`;
+        if (dot) dot.className = `live-pulse-dot is-${state}`;
+        if (txt) txt.textContent = label;
+
+        const setupDot = $('cop-setup-dot');
+        const setupTxt = $('cop-setup-status-text');
+        if (setupDot) setupDot.className = `live-pulse-dot is-${state}`;
+        if (setupTxt && state === 'idle') {
+            setupTxt.textContent = 'Pronto para conectar ao Monster Rancher 2 DX';
+        } else if (setupTxt) {
+            setupTxt.textContent = label;
         }
-        if (txt) {
-            txt.textContent = label;
-        }
-        const connectBtn = $('cop-btn-connect-ws');
-        if (connectBtn) {
-            const isConnected = state === 'live' || state === 'connecting';
-            const span = connectBtn.querySelector('span:last-child');
-            if (span) span.textContent = isConnected ? 'Desconectar Live' : 'Conectar Live';
-        }
+
         const mockStepBtn = $('cop-btn-mock-step');
         if (mockStepBtn) {
             mockStepBtn.style.display = (state === 'mock') ? '' : 'none';
         }
+
+        updateGlobalLiveIndicators(state, shortLabel);
     }
 
     function stopSaveWatcher() {
@@ -97,7 +154,7 @@
         watchFileTimestamps.clear();
     }
 
-    function disconnectWebSocket(silent = false) {
+    function disconnectAll(silent = false) {
         manualDisconnect = true;
         if (reconnectTimer) {
             clearTimeout(reconnectTimer);
@@ -107,8 +164,17 @@
             try { wsClient.close(); } catch (_) {}
             wsClient = null;
         }
+        stopSaveWatcher();
+        appState.copilot.snapshot = null;
+        appState.copilot.lastEvaluation = null;
+        appState.copilot.saveWatchMonsters = [];
+        prevMonsterSig = '';
+        prevStats = null;
+        lastStatDeltas = [0, 0, 0, 0, 0, 0];
+
         if (!silent) {
-            updateConnectionBadge('idle', 'Desconectado (escolha Ao Vivo, Pasta de Save ou Demo)');
+            setViewShell(false);
+            updateConnectionBadge('idle', 'Pronto para conectar ao Monster Rancher 2 DX');
         }
     }
 
@@ -135,18 +201,24 @@
         }
 
         manualDisconnect = false;
-        updateConnectionBadge('connecting', isRetry ? 'Reconectando a ponte local...' : 'Conectando a ponte local...');
+        setViewShell(
+            true,
+            isRetry ? 'Reconectando a ponte local...' : 'Conectando a ponte local...',
+            'Procurando bridge/copiloto.bat em ' + wsUrl
+        );
+        updateConnectionBadge('connecting', 'Conectando...', 'CONECTANDO');
 
         try {
             wsClient = new WebSocket(wsUrl);
         } catch (_) {
+            setViewShell(false);
             updateConnectionBadge('idle', 'Endereco WebSocket invalido');
             return;
         }
 
         wsClient.onopen = () => {
             reconnectAttempts = 0;
-            updateConnectionBadge('live', 'Ponte conectada — aguardando MF2.exe...');
+            updateConnectionBadge('live', 'Ponte conectada — aguardando MF2.exe', 'LIVE');
         };
 
         wsClient.onmessage = ev => {
@@ -155,32 +227,47 @@
             if (!msg || typeof msg !== 'object') return;
 
             if (msg.status === 'waiting_game') {
-                updateConnectionBadge('live', 'Ponte ativa — abra o MR2 DX (MF2.exe) no PC');
+                setViewShell(
+                    true,
+                    'Ponte pronta — aguardando abrir o jogo',
+                    'Abra o Monster Rancher 2 DX (MF2.exe) na Steam. A conexao e automatica.'
+                );
+                updateConnectionBadge('live', 'Ponte pronta — abra o MF2.exe', 'AGUARDANDO');
                 return;
             }
             if (msg.status === 'waiting_monster') {
-                updateConnectionBadge('live', 'MF2.exe detectado — carregue um save com monstro ativo');
+                setViewShell(
+                    true,
+                    'MF2.exe detectado — aguardando monstro ativo',
+                    'Carregue um save no rancho para exibir as dicas ao vivo.'
+                );
+                updateConnectionBadge('live', 'MF2.exe detectado — carregue um rancho', 'JOGO ABERTO');
                 return;
             }
             if (msg.status === 'ok' && msg.monster) {
                 const isMock = msg.source === 'mock';
-                const badgeText = isMock
-                    ? `Simulacao Ponte (${msg.monster.name}) — Semana ${msg.game?.week ?? '-'}`
-                    : `Ao Vivo (${msg.region || 'US'}) — ${msg.monster.name}`;
-                updateConnectionBadge(isMock ? 'mock' : 'live', badgeText);
+                const shortLbl = isMock ? 'DEMO' : 'AO VIVO';
+                const statusText = isMock
+                    ? `DEMO · ${msg.monster.name} (Sem ${msg.game?.week ?? '-'})`
+                    : `AO VIVO (${msg.region || 'US'}) · ${msg.monster.name}`;
+                setViewShell(true);
+                updateConnectionBadge(isMock ? 'mock' : 'live', statusText, shortLbl);
                 appState.copilot.snapshot = msg;
                 renderCopilotDashboard();
             }
         };
 
-        wsClient.onerror = () => {
-            // Tratado no onclose
-        };
+        wsClient.onerror = () => {};
 
         wsClient.onclose = () => {
             wsClient = null;
             if (manualDisconnect) return;
-            updateConnectionBadge('connecting', 'Ponte offline (rode bridge/copiloto.bat) — tentando reconectar...');
+            setViewShell(
+                true,
+                'Ponte local offline — tentando reconectar...',
+                'Execute bridge/copiloto.bat no PC com o jogo ou clique em Sair para escolher Save/Demo.'
+            );
+            updateConnectionBadge('connecting', 'Reconectando a ponte local...', 'OFFLINE');
             scheduleReconnect();
         };
     }
@@ -238,7 +325,8 @@
             game: { money: 5000, inventory: [], unlockedBreeds: [] },
             monster: chosen
         };
-        updateConnectionBadge('save_watch', `Vigiando pasta "${dirHandle.name}" (${newest.file.name})`);
+        setViewShell(true);
+        updateConnectionBadge('save_watch', `SAVE · ${dirHandle.name}/${newest.file.name}`, 'SAVE');
         renderCopilotDashboard();
 
         if (isInitial) {
@@ -249,7 +337,8 @@
     }
 
     async function startSaveFolderWatch() {
-        disconnectWebSocket(true);
+        disconnectAll(true);
+        manualDisconnect = true;
         if (typeof window.showDirectoryPicker !== 'function') {
             showToast('Seu navegador nao suporta vigiar pasta direto; selecione o arquivo manualmente.', 'info');
             $('cop-save-file-input')?.click();
@@ -275,8 +364,8 @@
 
     function handleSingleSaveFileForCopilot(file) {
         if (!file) return;
-        disconnectWebSocket(true);
-        stopSaveWatcher();
+        disconnectAll(true);
+        manualDisconnect = true;
         const reader = new FileReader();
         reader.onload = ev => {
             const monsters = parseSaveBuffer(ev.target.result);
@@ -291,7 +380,8 @@
                 game: { money: 5000, inventory: [], unlockedBreeds: [] },
                 monster: monsters[0]
             };
-            updateConnectionBadge('save_watch', `Save carregado: ${file.name}`);
+            setViewShell(true);
+            updateConnectionBadge('save_watch', `ARQUIVO · ${file.name}`, 'SAVE');
             renderCopilotDashboard();
             showToast(`${monsters.length} monstro(s) carregado(s) do save!`, 'success');
         };
@@ -301,14 +391,14 @@
     // ==================== MODO DEMO ====================
 
     function loadDemoScenario(scenarioId) {
-        disconnectWebSocket(true);
-        stopSaveWatcher();
+        disconnectAll(true);
+        manualDisconnect = true;
         const id = scenarioId || appState.copilot.mockScenario || 'prime_healthy';
         appState.copilot.mockScenario = id;
-        appState.copilot.saveWatchMonsters = [];
         appState.copilot.snapshot = buildMockSnapshot(id);
         persistCopilotPrefs();
-        updateConnectionBadge('mock', `Modo Demo: ${appState.copilot.snapshot.monster.name}`);
+        setViewShell(true);
+        updateConnectionBadge('mock', `DEMO · ${appState.copilot.snapshot.monster.name}`, 'DEMO');
         renderCopilotDashboard();
     }
 
@@ -329,14 +419,37 @@
         m.fatigue = next.fatigue;
         m.stress = next.stress;
         if (simAct === 'hard' || simAct === 'light') {
-            const pIdx = evalNow?.recommendation?.drill?.primary ?? 3;
-            m.stats[pIdx] = Math.min(999, (m.stats[pIdx] || 100) + (simAct === 'hard' ? 14 : 8));
+            const drill = evalNow?.recommendation?.drill;
+            if (drill) {
+                m.stats[drill.primary] = Math.min(999, (m.stats[drill.primary] || 100) + (simAct === 'hard' ? 14 : 8));
+                if (drill.secondary !== null) {
+                    m.stats[drill.secondary] = Math.min(999, (m.stats[drill.secondary] || 100) + 4);
+                }
+                if (drill.penalty !== null) {
+                    m.stats[drill.penalty] = Math.max(1, (m.stats[drill.penalty] || 100) - 4);
+                }
+            }
         }
         if (snap.game) snap.game.week = (snap.game.week || 0) + 1;
         renderCopilotDashboard();
     }
 
-    // ==================== RENDERIZAÇÃO DA INTERFACE ====================
+    // ==================== RENDERIZACAO DO PALCO LIVE ====================
+
+    function trackStatDeltas(m) {
+        const sig = `${m.name}|${m.main}|${m.sub}`;
+        if (sig !== prevMonsterSig || !prevStats) {
+            prevMonsterSig = sig;
+            prevStats = m.stats.slice();
+            lastStatDeltas = [0, 0, 0, 0, 0, 0];
+            return;
+        }
+        const changed = m.stats.some((val, i) => val !== prevStats[i]);
+        if (changed) {
+            lastStatDeltas = m.stats.map((val, i) => val - prevStats[i]);
+            prevStats = m.stats.slice();
+        }
+    }
 
     function syncCopilotControlsUI() {
         const c = appState.copilot;
@@ -361,7 +474,6 @@
     }
 
     function renderCopilotDashboard() {
-        const emptyEl = $('cop-empty-state');
         const dashEl = $('cop-dashboard');
         const c = appState.copilot;
 
@@ -373,197 +485,349 @@
         c.lastEvaluation = ev;
 
         if (!ev.ready) {
-            if (emptyEl) emptyEl.style.display = '';
             if (dashEl) dashEl.style.display = 'none';
             return;
         }
 
-        if (emptyEl) emptyEl.style.display = 'none';
         if (dashEl) dashEl.style.display = '';
+        trackStatDeltas(ev.monster);
 
-        // 1. Hero Card (Ação Recomendada Agora)
+        renderHeroCommand(ev);
+        renderMonsterCard(ev);
+        renderAlignmentCard(ev);
+        renderProjectionList(ev.projection, ev.spoilerMode);
+        renderBagCard(ev.monster);
+        renderDetailsDrawer(ev);
+        renderSaveWatchPicker();
+    }
+
+    function renderHeroCommand(ev) {
         const hero = $('cop-hero-card');
-        if (hero) {
-            hero.className = `cop-hero-card severity-${ev.severity}`;
-        }
-        if ($('cop-hero-badge')) {
+        if (hero) hero.className = `cop-hero-card severity-${ev.severity}`;
+
+        const badge = $('cop-hero-badge');
+        if (badge) {
             const modeLabels = {
                 recovery: 'RECUPERACAO URGENTE',
-                freeze_ready: 'PONTO DE CONGELAR',
-                prime_push: 'AUGE (PRIME) — MAXIMIZAR',
+                freeze_ready: 'PRONTO PARA CONGELAR',
+                prime_push: 'MODO PRIME — MAXIMIZAR',
                 train_hard: 'TREINO INTENSO SEGURO',
                 train_light: 'TREINO LIMPO SEGURO',
                 economy: 'ROTA ECONOMICA',
                 errantry_window: 'JANELA DE ERRANTRY',
                 decline: 'FASE DE DECLINIO'
             };
-            $('cop-hero-badge').textContent = modeLabels[ev.mode] || 'RECOMENDACAO';
+            const dotClass = ev.mode === 'recovery'
+                ? 'is-critical'
+                : (ev.mode === 'prime_push' ? 'is-prime' : (ev.mode === 'freeze_ready' ? 'is-freeze' : 'is-live'));
+            badge.innerHTML = `<span class="live-pulse-dot ${dotClass}"></span><span>${escapeHTML(modeLabels[ev.mode] || 'RECOMENDACAO')}</span>`;
         }
+
         if ($('cop-hero-headline')) $('cop-hero-headline').textContent = ev.headline;
         if ($('cop-hero-reason')) $('cop-hero-reason').textContent = ev.reason;
+
+        // Duo Card 1: Item
+        const itemIcoEl = $('cop-hero-item-ico');
+        if (itemIcoEl && typeof GameIcons !== 'undefined') {
+            itemIcoEl.innerHTML = GameIcons.item(ev.recommendation.itemId, 48);
+        }
         if ($('cop-hero-item')) $('cop-hero-item').textContent = ev.recommendation.itemLabel;
+        if ($('cop-hero-cost')) {
+            const costEl = $('cop-hero-cost');
+            if (ev.recommendation.itemId === 0) {
+                costEl.textContent = 'Economize ouro esta semana';
+                costEl.className = 'cop-duo-sub';
+            } else if (ev.recommendation.itemOwned) {
+                costEl.textContent = 'Na bolsa (0G)';
+                costEl.className = 'cop-duo-sub is-owned';
+            } else {
+                costEl.textContent = `Comprar: ${ev.recommendation.itemCost || 0}G`;
+                costEl.className = 'cop-duo-sub is-cost';
+            }
+        }
+
+        // Duo Card 2: Drill / Acao
+        const d = ev.recommendation.drill;
+        const actKey = (ev.recommendation.actionType === 'rest' || ev.recommendation.actionType === 'freeze')
+            ? ev.recommendation.actionType
+            : (d ? d.id : 'Shoot');
+
+        const actIcoEl = $('cop-hero-action-ico');
+        if (actIcoEl && typeof GameIcons !== 'undefined') {
+            actIcoEl.innerHTML = GameIcons.action(actKey, 48);
+        }
         if ($('cop-hero-action')) {
-            const d = ev.recommendation.drill;
             if (ev.recommendation.actionType === 'rest') $('cop-hero-action').textContent = 'Rest (Descansar)';
             else if (ev.recommendation.actionType === 'freeze') $('cop-hero-action').textContent = 'Congelar (Freeze)';
-            else if (d) $('cop-hero-action').textContent = `${d.name} (${d.type === 'hard' ? 'Hard' : 'Light'} · +${d.primaryAbbr})`;
+            else if (d) $('cop-hero-action').textContent = `${d.name} (${d.type === 'hard' ? 'Hard' : 'Light'})`;
             else $('cop-hero-action').textContent = 'Treino Leve';
         }
-        if ($('cop-hero-cost')) {
-            const cost = ev.recommendation.itemCost || 0;
-            $('cop-hero-cost').textContent = cost > 0 ? `${cost}G` : '0G (Gratis / Bolsa)';
+        const tagsEl = $('cop-hero-action-tags');
+        if (tagsEl) {
+            if (d && (ev.recommendation.actionType === 'hard' || ev.recommendation.actionType === 'light')) {
+                tagsEl.innerHTML = `
+                    <span class="cop-tag-pos">+${escapeHTML(d.primaryAbbr)} (${escapeHTML(d.primaryGrade)})</span>
+                    ${d.secondaryAbbr ? `<span class="cop-tag-sec">+${escapeHTML(d.secondaryAbbr)}</span>` : ''}
+                    ${d.penaltyAbbr ? `<span class="cop-tag-neg">-${escapeHTML(d.penaltyAbbr)}</span>` : ''}
+                `;
+            } else if (ev.recommendation.actionType === 'rest') {
+                tagsEl.innerHTML = '<span class="cop-tag-sec">Recupera Fadiga e Estresse</span>';
+            } else if (ev.recommendation.actionType === 'freeze') {
+                tagsEl.innerHTML = '<span class="cop-tag-sec">Preserva alinhamento 6/6</span>';
+            } else {
+                tagsEl.innerHTML = '';
+            }
         }
 
-        // 2. Card do Monstro Ativo
-        renderMonsterCard(ev);
+        // Faixa de Alertas Criticos (somente critical)
+        const critBox = $('cop-critical-alerts');
+        if (critBox) {
+            const crits = (ev.alerts || []).filter(a => a.priority === 'critical');
+            if (!crits.length) {
+                critBox.style.display = 'none';
+                critBox.innerHTML = '';
+            } else {
+                critBox.style.display = '';
+                critBox.innerHTML = crits.map(a => `
+                    <div class="cop-crit-pill level-${escapeHTML(a.level)}">
+                        ${typeof GameIcons !== 'undefined' && a.itemId ? GameIcons.item(a.itemId, 24) : Icons.alertTriangle(16)}
+                        <div><strong>${escapeHTML(a.title)}:</strong> <span>${escapeHTML(a.message)}</span></div>
+                    </div>
+                `).join('');
+            }
+        }
+    }
 
-        // 3. Alertas Inteligentes
-        renderAlertsList(ev.alerts);
+    function renderLifeTimeline(m, showExact) {
+        const phases = [
+            { id: 'early', label: 'Inicio', active: m.lifeStage <= 2, passed: m.lifeStage > 2 },
+            { id: 'pre', label: 'Pre-Prime', active: m.lifeStage === 3, passed: m.lifeStage > 3 },
+            { id: 'prime', label: 'PRIME', active: m.lifeStage === 4, passed: m.lifeStage > 4, isPrime: true },
+            { id: 'sub', label: 'Sub-Prime', active: m.lifeStage === 5, passed: m.lifeStage > 5 },
+            { id: 'end', label: 'Declinio', active: m.lifeStage >= 6, passed: false }
+        ];
 
-        // 4. Projeção 3 Semanas
-        renderProjectionList(ev.projection, ev.spoilerMode);
+        const lifeText = showExact
+            ? `<span>${m.lifespan} / ${m.initialLifespan} sem</span>`
+            : `<span>Idade: ${Math.floor(m.age / 48)}a ${Math.floor((m.age % 48) / 4)}m</span>`;
 
-        // 5. Ranking de Drills
-        renderDrillsList(ev.rankedDrills);
+        return `
+            <div class="cop-timeline-box">
+                <div class="cop-timeline-head">
+                    <span>Ciclo de Vida</span>
+                    ${lifeText}
+                </div>
+                <div class="cop-timeline-steps">
+                    ${phases.map(p => `
+                        <div class="cop-tl-step ${p.active ? 'is-active' : ''} ${p.passed ? 'is-passed' : ''} ${p.isPrime ? 'is-prime' : ''}">
+                            <span class="cop-tl-dot"></span>
+                            <span class="cop-tl-lbl">${p.label}</span>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        `;
+    }
 
-        // 6. Alinhamento de Cruza (se goalMode === 'breeding')
-        renderAlignmentCard(ev);
+    function renderEnergyMeter(ev) {
+        const met = ev.metrics;
+        const currLI = calcLifespanIndex(ev.monster.fatigue, ev.monster.stress).li;
+        const nextLI = ev.afterOutcome ? ev.afterOutcome.li : currLI;
+        const toPct = v => Math.max(2, Math.min(98, Math.round((v / 100) * 100)));
+        const currPct = toPct(currLI);
+        const nextPct = toPct(nextLI);
 
-        // 7. Seletor de múltiplos monstros quando vem de arquivo de save
-        renderSaveWatchPicker();
+        const nextSafeText = nextLI < 70
+            ? 'Continua na zona segura apos a acao'
+            : 'Risco de queimar vida se nao descansar';
+
+        return `
+            <div class="cop-vitality-box is-${escapeHTML(met.zone)}">
+                <div class="cop-vitality-head">
+                    <strong>${met.visible ? `Indice de Vida: ${currLI} -> ${nextLI} / 70` : escapeHTML(met.statusText)}</strong>
+                    <span class="cop-vit-sub">${escapeHTML(met.visible ? met.zoneLabel : nextSafeText)}</span>
+                </div>
+
+                <div class="cop-zone-meter" title="Verde: seguro (<45) | Ambar: atencao (45-69) | Vermelho: perda de vida (70+)">
+                    <div class="cop-zone-seg is-green" style="width:45%"></div>
+                    <div class="cop-zone-seg is-amber" style="width:25%"></div>
+                    <div class="cop-zone-seg is-red" style="width:30%"></div>
+                    <div class="cop-marker-ghost" style="left:${nextPct}%" title="Previsao apos a acao recomendada"></div>
+                    <div class="cop-marker-now is-${escapeHTML(met.zone)}" style="left:${currPct}%" title="Posicao atual"></div>
+                </div>
+
+                ${met.visible ? `
+                    <div class="cop-minmax-strip">
+                        <span>Fadiga <b>${met.fatigue}</b></span>
+                        <span>Estresse <b>${met.stress}</b></span>
+                        <span>Vida <b>${met.lifespan} sem</b></span>
+                        <span>${escapeHTML(met.lifeType)}</span>
+                    </div>
+                ` : ''}
+            </div>
+        `;
     }
 
     function renderMonsterCard(ev) {
         const container = $('cop-monster-card');
         if (!container) return;
         const m = ev.monster;
-        const met = ev.metrics;
+        const isPrime = m.lifeStage === 4 || m.lifeStage === 5;
+        const modeClass = ev.mode === 'recovery'
+            ? 'is-recovery-mode'
+            : (ev.mode === 'freeze_ready' ? 'is-freeze-mode' : (isPrime ? 'is-prime-mode' : ''));
 
-        const statsHtml = STAT_ABBR.map((ab, i) => `
-            <div class="cop-stat-cell">
-                <span class="cop-stat-lbl">${ab} <small>(${GAIN_TO_GRADE[m.growthRates[i]] || 'C'})</small></span>
-                <strong class="cop-stat-val">${m.stats[i]}</strong>
-            </div>
-        `).join('');
+        const cardImg = getMonsterCardPath(m.main);
+        const subBadge = m.isRareSub
+            ? '<span class="cop-card-sub rare">???</span>'
+            : (m.sub && m.sub !== m.main && MONSTER_DATA[m.sub]
+                ? `<img class="cop-card-sub-img" src="${escapeHTML(getMonsterSpritePath(m.sub))}" alt="${escapeHTML(m.sub)}" title="Sub-raca: ${escapeHTML(m.sub)}">`
+                : '');
 
-        let vitalityHtml = '';
-        if (met.visible) {
-            const pct = Math.min(100, Math.round((met.li / 70) * 100));
-            vitalityHtml = `
-                <div class="cop-vitality-box is-${met.zone}">
-                    <div class="cop-vitality-head">
-                        <strong>Raio-X (Min-Max): LI ${met.li} / 70</strong>
-                        <span>${escapeHTML(met.zoneLabel)}${met.extraWeeksLost > 0 ? ` (-${met.extraWeeksLost} sem/turn)` : ''}</span>
+        const modePill = ev.mode === 'recovery'
+            ? '<span class="cop-mode-badge is-crit"><span class="live-pulse-dot is-critical"></span>FADIGA CRITICA</span>'
+            : (m.lifeStage === 4
+                ? '<span class="cop-mode-badge is-prime"><span class="live-pulse-dot is-prime"></span>PRIME ATIVO</span>'
+                : (m.lifeStage === 5
+                    ? '<span class="cop-mode-badge is-prime"><span class="live-pulse-dot is-prime"></span>SUB-PRIME</span>'
+                    : (ev.mode === 'freeze_ready'
+                        ? '<span class="cop-mode-badge is-freeze"><span class="live-pulse-dot is-freeze"></span>CONGELAR 6/6</span>'
+                        : `<span class="cop-mode-badge">${escapeHTML(m.lifeStageInfo.label.toUpperCase())}</span>`)));
+
+        const recDrill = ev.recommendation.drill;
+        const statsHtml = STAT_ABBR.map((ab, i) => {
+            const val = m.stats[i];
+            const pct = Math.min(100, Math.round((val / 999) * 100));
+            const gr = m.growthRates[i];
+            const grade = GAIN_TO_GRADE[gr] || 'C';
+            const gradeTier = gr >= 4 ? 'is-high' : (gr <= 2 ? 'is-low' : 'is-mid');
+            const delta = lastStatDeltas[i] || 0;
+            const deltaHtml = delta !== 0
+                ? `<span class="cop-stat-delta ${delta > 0 ? 'is-up' : 'is-down'}">${delta > 0 ? `+${delta}` : delta}</span>`
+                : '';
+
+            let impactClass = '';
+            let impactTag = '';
+            if (recDrill && (ev.recommendation.actionType === 'hard' || ev.recommendation.actionType === 'light')) {
+                if (recDrill.primary === i) { impactClass = 'is-boost'; impactTag = '<span class="cop-stat-impact is-pos">+</span>'; }
+                else if (recDrill.secondary === i) { impactClass = 'is-sec-boost'; impactTag = '<span class="cop-stat-impact is-sec">+</span>'; }
+                else if (recDrill.penalty === i) { impactClass = 'is-drop'; impactTag = '<span class="cop-stat-impact is-neg">-</span>'; }
+            }
+
+            return `
+                <div class="cop-stat-bar-card ${impactClass}">
+                    <div class="cop-stat-bar-head">
+                        <span class="cop-stat-name">${Icons.stat(i, 14)} ${ab} <em class="cop-grade-tag ${gradeTier}">${grade}</em>${impactTag}</span>
+                        <span class="cop-stat-num">${deltaHtml}<strong>${val}</strong></span>
                     </div>
-                    <div class="cop-li-track"><div class="cop-li-fill is-${met.zone}" style="width:${pct}%"></div></div>
-                    <div class="cop-minmax-grid">
-                        <span>Fadiga: <b>${met.fatigue}</b></span>
-                        <span>Estresse: <b>${met.stress}</b></span>
-                        <span>Vida restante: <b>${met.lifespan} sem</b></span>
-                        <span>Estagio: <b>${escapeHTML(met.lifeStage)}</b></span>
-                        <span>Curva: <b>${escapeHTML(met.lifeType)}</b></span>
-                        <span>Forma: <b>${met.form}</b></span>
-                        <span>Gosta: <b>${escapeHTML(met.itemLike)}</b></span>
-                        <span>Odeia: <b>${escapeHTML(met.itemDislike)}</b></span>
+                    <div class="cop-stat-track">
+                        <div class="cop-stat-fill" style="width:${pct}%; background:${STAT_COLORS[i]};"></div>
                     </div>
                 </div>
             `;
-        } else {
-            vitalityHtml = `
-                <div class="cop-vitality-box is-${met.zone}">
-                    <div class="cop-vitality-head">
-                        <strong>Modo Treinador (Sem Spoilers)</strong>
-                        <span>${escapeHTML(met.statusText)}</span>
-                    </div>
-                    <div class="cop-trainer-chips">
-                        <span class="cop-pill">${escapeHTML(met.phaseText)}</span>
-                        <span class="cop-pill">Idade: ${Math.floor(m.age / 48)}a ${Math.floor((m.age % 48) / 4)}m</span>
-                        <span class="cop-pill">Rank ${escapeHTML(m.rankLabel)}</span>
-                    </div>
-                </div>
-            `;
-        }
+        }).join('');
 
         const unlockSyncBtn = m.unlockedBreeds && m.unlockedBreeds.length
             ? `<button type="button" class="btn btn-accent-ghost btn-xs" id="cop-sync-unlocks">${Icons.unlock(13)}<span>Sincronizar ${m.unlockedBreeds.length} Raças</span></button>`
             : '';
 
+        container.className = `panel cop-monster-panel ${modeClass}`;
         container.innerHTML = `
-            <div class="cop-mon-head">
-                <div class="cop-mon-ident">
-                    ${renderMonsterAvatar(m.main, m.sub, 'md')}
-                    <div>
-                        <div class="cop-mon-name">${escapeHTML(m.name)} <span class="cop-rank-pill">Rank ${escapeHTML(m.rankLabel)}</span></div>
-                        <div class="cop-mon-var">${escapeHTML(formatVariationLabel(m.main, m.sub))}</div>
-                        <div class="cop-mon-meta">Dinheiro: <b>${m.money.toLocaleString('pt-BR')}G</b> · Golden Peach: <b>${m.usedPeachGold ? 'Usado' : 'Disponivel'}</b> · Silver: <b>${m.usedPeachSilver ? 'Usado' : 'Disponivel'}</b></div>
+            <div class="cop-mon-banner">
+                <div class="cop-card-frame ${isPrime ? 'is-prime' : ''}">
+                    <img class="cop-official-card" src="${escapeHTML(cardImg)}" alt="${escapeHTML(m.main)}">
+                    ${subBadge}
+                </div>
+                <div class="cop-mon-head-info">
+                    <div class="cop-mon-title-row">
+                        <h3>${escapeHTML(m.name)}</h3>
+                        ${modePill}
+                        <span class="cop-rank-pill">Rank ${escapeHTML(m.rankLabel)}</span>
                     </div>
+                    <div class="cop-mon-var">${escapeHTML(formatVariationLabel(m.main, m.sub))}</div>
+                    <div class="cop-mon-gold">Ouro: <strong>${m.money.toLocaleString('pt-BR')}G</strong></div>
+                    ${renderLifeTimeline(m, ev.metrics.visible)}
                 </div>
             </div>
 
-            ${vitalityHtml}
+            ${renderEnergyMeter(ev)}
 
-            <div class="cop-stats-grid">${statsHtml}</div>
+            <div class="cop-stats-bars-grid">${statsHtml}</div>
 
             <div class="cop-mon-actions">
-                <button type="button" class="btn btn-ghost btn-xs" id="cop-send-p1">${Icons.arrowRight(13)}<span>Usar como Pai 1</span></button>
-                <button type="button" class="btn btn-ghost btn-xs" id="cop-send-exp">${Icons.compass(13)}<span>Abrir no Explorador</span></button>
-                <button type="button" class="btn btn-ghost btn-xs" id="cop-save-freezer">${Icons.snowflake(13)}<span>Guardar na Geladeira</span></button>
+                <button type="button" class="btn btn-ghost btn-xs" id="cop-send-p1">${Icons.arrowRight(13)}<span>Pai 1</span></button>
+                <button type="button" class="btn btn-ghost btn-xs" id="cop-send-exp">${Icons.compass(13)}<span>Explorar</span></button>
+                <button type="button" class="btn btn-ghost btn-xs" id="cop-save-freezer">${Icons.snowflake(13)}<span>Geladeira</span></button>
                 ${unlockSyncBtn}
             </div>
         `;
     }
 
-    function renderAlertsList(alerts) {
-        const el = $('cop-alerts-list');
-        if (!el) return;
-        if (!alerts || !alerts.length) {
-            el.innerHTML = '<div class="cop-alert-empty">Nenhum alerta critico no momento. Rotina estavel!</div>';
-            return;
-        }
-        el.innerHTML = alerts.map(a => `
-            <div class="cop-alert-item level-${escapeHTML(a.level)}">
-                <span class="cop-alert-ico">${a.level === 'warn' || a.level === 'critical' ? Icons.alertTriangle(15) : Icons.info(15)}</span>
-                <div>
-                    <strong>${escapeHTML(a.title)}</strong>
-                    <p>${escapeHTML(a.message)}</p>
-                </div>
-            </div>
-        `).join('');
-    }
-
     function renderProjectionList(projection, spoilerMode) {
         const el = $('cop-projection-list');
         if (!el) return;
-        el.innerHTML = (projection || []).map(step => `
-            <div class="cop-proj-row">
-                <div class="cop-proj-week">${escapeHTML(step.title)}</div>
-                <div class="cop-proj-body">
-                    <strong>${escapeHTML(step.actionLabel)}</strong>
-                    <span>Item: ${escapeHTML(step.itemLabel)}</span>
+        el.innerHTML = (projection || []).map(step => {
+            const itemIco = typeof GameIcons !== 'undefined' ? GameIcons.item(step.itemId, 24) : '';
+            const actIco = typeof GameIcons !== 'undefined' ? GameIcons.action(step.drillId, 24) : '';
+            return `
+                <div class="cop-proj-row">
+                    <div class="cop-proj-week">${escapeHTML(step.title)}</div>
+                    <div class="cop-proj-icons">${itemIco}<span class="cop-proj-arrow">${Icons.arrowRight(12)}</span>${actIco}</div>
+                    <div class="cop-proj-body">
+                        <strong>${escapeHTML(step.actionLabel)}</strong>
+                        <span>${escapeHTML(step.itemLabel)}</span>
+                    </div>
+                    <div class="cop-proj-zone is-${escapeHTML(step.afterZone)}">
+                        ${spoilerMode === 'minmax' && step.afterLI !== null ? `LI ${step.afterLI}` : (step.afterZone === 'safe' ? 'Seguro' : 'Atencao')}
+                    </div>
                 </div>
-                <div class="cop-proj-zone is-${escapeHTML(step.afterZone)}">
-                    ${spoilerMode === 'minmax' && step.afterLI !== null ? `LI ${step.afterLI}` : (step.afterZone === 'safe' ? 'Seguro' : 'Atencao')}
-                </div>
-            </div>
-        `).join('');
+            `;
+        }).join('');
     }
 
-    function renderDrillsList(drills) {
-        const el = $('cop-drills-list');
-        if (!el) return;
-        el.innerHTML = (drills || []).map((d, idx) => `
-            <div class="cop-drill-row ${idx === 0 ? 'is-top' : ''}">
-                <div class="cop-drill-name">
-                    <strong>${escapeHTML(d.name)}</strong>
-                    <span class="cop-drill-type ${d.type === 'hard' ? 'is-hard' : 'is-light'}">${d.type === 'hard' ? 'Hard' : 'Light'}</span>
+    function renderBagCard(m) {
+        const card = $('cop-bag-card');
+        if (!card) return;
+
+        const goldStatus = m.usedPeachGold ? 'Ja usado' : (m.invIds.has(26) ? 'Na bolsa!' : 'Disponivel');
+        const silverStatus = m.usedPeachSilver ? 'Ja usado' : (m.invIds.has(27) ? 'Na bolsa!' : 'Disponivel');
+
+        const keyIds = [7, 23, 18, 8, 5, 4];
+        const ownedCounts = new Map();
+        (m.inventory || []).forEach(it => {
+            const id = Number(it?.id ?? it);
+            if (keyIds.includes(id)) ownedCounts.set(id, (ownedCounts.get(id) || 0) + 1);
+        });
+
+        const bagChips = Array.from(ownedCounts.entries()).map(([id, qty]) => {
+            const name = ITEM_CATALOG[id]?.label || `Item #${id}`;
+            return `
+                <div class="cop-bag-chip">
+                    ${typeof GameIcons !== 'undefined' ? GameIcons.item(id, 24) : ''}
+                    <span>${escapeHTML(name)}${qty > 1 ? ` x${qty}` : ''}</span>
                 </div>
-                <div class="cop-drill-gains">
-                    <span class="cop-gain-pos">+${escapeHTML(d.primaryAbbr)} (${escapeHTML(d.primaryGrade)})</span>
-                    ${d.secondaryAbbr ? `<span class="cop-gain-sec">+${escapeHTML(d.secondaryAbbr)}</span>` : ''}
-                    ${d.penaltyAbbr ? `<span class="cop-gain-neg">-${escapeHTML(d.penaltyAbbr)}</span>` : ''}
+            `;
+        }).join('');
+
+        card.innerHTML = `
+            <div class="cop-section-title">
+                <span class="btn-icon">${Icons.sparkles(15)}</span>
+                <span>Pessegos &amp; Itens-Chave na Bolsa</span>
+            </div>
+            <div class="cop-peaches-row">
+                <div class="cop-peach-pill ${m.usedPeachGold ? 'is-used' : (m.invIds.has(26) ? 'is-ready' : '')}">
+                    ${typeof GameIcons !== 'undefined' ? GameIcons.item(26, 26) : ''}
+                    <div><strong>Golden Peach</strong><span>${goldStatus}</span></div>
+                </div>
+                <div class="cop-peach-pill ${m.usedPeachSilver ? 'is-used' : (m.invIds.has(27) ? 'is-ready' : '')}">
+                    ${typeof GameIcons !== 'undefined' ? GameIcons.item(27, 26) : ''}
+                    <div><strong>Silver Peach</strong><span>${silverStatus}</span></div>
                 </div>
             </div>
-        `).join('');
+            <div class="cop-bag-chips">
+                ${bagChips || '<span class="cop-bag-empty">Nenhum item de treino (Nuts Oil, Mint Leaf, Gemini Pot) detectado na bolsa.</span>'}
+            </div>
+        `;
     }
 
     function renderAlignmentCard(ev) {
@@ -575,21 +839,91 @@
         }
         card.style.display = '';
         const al = ev.alignment;
+        const pct = Math.round((al.matches / 6) * 100);
         const neededTxt = al.neededStats.length
-            ? `Priorizar agora: ${al.neededStats.slice(0, 2).map(n => `${n.abbr} (#${n.currentRank} -> #${n.targetRank})`).join(', ')}`
-            : 'Alinhamento 6/6 completo!';
+            ? `Subir agora: ${al.neededStats.slice(0, 2).map(n => `${n.abbr} (#${n.currentRank} -> #${n.targetRank})`).join(', ')}`
+            : 'Alinhamento 6/6 completo — pode congelar!';
 
         card.innerHTML = `
             <div class="cop-card-subhead">
-                <strong>Alinhamento para Cruza: ${escapeHTML(formatVariationLabel(al.childMain, al.childSub))}</strong>
-                <span class="cop-match-pill">${al.matches}/6 matches</span>
+                <div class="cop-align-head">
+                    ${renderMonsterAvatar(al.childMain, al.childSub, 'xs')}
+                    <div>
+                        <strong>Alvo: ${escapeHTML(formatVariationLabel(al.childMain, al.childSub))}</strong>
+                        <div class="cop-align-tip">${escapeHTML(neededTxt)}</div>
+                    </div>
+                </div>
+                <span class="cop-match-pill">${al.matches}/6</span>
             </div>
+            <div class="cop-li-track"><div class="cop-li-fill" style="width:${pct}%"></div></div>
             <div class="cop-order-compare">
                 <div><span>Atual:</span> <code>${al.currentOrder.join(' > ')}</code></div>
                 <div><span>Alvo:</span> <code>${al.targetOrder.join(' > ')}</code></div>
             </div>
-            <p class="cop-align-tip">${escapeHTML(neededTxt)}</p>
         `;
+    }
+
+    function renderDetailsDrawer(ev) {
+        const secondaryAlerts = (ev.alerts || []).filter(a => a.priority !== 'critical');
+        const sumEl = $('cop-details-summary');
+        if (sumEl) {
+            const countTxt = secondaryAlerts.length ? ` (${secondaryAlerts.length} nota${secondaryAlerts.length > 1 ? 's' : ''})` : '';
+            sumEl.textContent = `Mais detalhes: Ranking de Drills, Gostos e Notas${countTxt}`;
+        }
+
+        const drillsEl = $('cop-drills-list');
+        if (drillsEl) {
+            drillsEl.innerHTML = (ev.rankedDrills || []).map((d, idx) => `
+                <div class="cop-drill-row ${idx === 0 ? 'is-top' : ''}">
+                    <div class="cop-drill-name">
+                        ${typeof GameIcons !== 'undefined' ? GameIcons.action(d.id, 24) : ''}
+                        <strong>${escapeHTML(d.name)}</strong>
+                        <span class="cop-drill-type ${d.type === 'hard' ? 'is-hard' : 'is-light'}">${d.type === 'hard' ? 'Hard' : 'Light'}</span>
+                    </div>
+                    <div class="cop-drill-gains">
+                        <span class="cop-gain-pos">+${escapeHTML(d.primaryAbbr)} (${escapeHTML(d.primaryGrade)})</span>
+                        ${d.secondaryAbbr ? `<span class="cop-gain-sec">+${escapeHTML(d.secondaryAbbr)}</span>` : ''}
+                        ${d.penaltyAbbr ? `<span class="cop-gain-neg">-${escapeHTML(d.penaltyAbbr)}</span>` : ''}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        const alertsEl = $('cop-alerts-list');
+        if (alertsEl) {
+            if (!secondaryAlerts.length) {
+                alertsEl.innerHTML = '<div class="cop-alert-empty">Nenhuma nota secundaria pendente.</div>';
+            } else {
+                alertsEl.innerHTML = secondaryAlerts.map(a => `
+                    <div class="cop-alert-item level-${escapeHTML(a.level)}">
+                        <span class="cop-alert-ico">${Icons.info(15)}</span>
+                        <div>
+                            <strong>${escapeHTML(a.title)}</strong>
+                            <p>${escapeHTML(a.message)}</p>
+                        </div>
+                    </div>
+                `).join('');
+            }
+        }
+
+        const metaEl = $('cop-extra-meta');
+        if (metaEl) {
+            const met = ev.metrics;
+            if (met.visible) {
+                metaEl.innerHTML = `
+                    <div class="cop-minmax-grid">
+                        <span>Estagio: <b>${escapeHTML(met.lifeStage)}</b></span>
+                        <span>Curva: <b>${escapeHTML(met.lifeType)}</b></span>
+                        <span>Forma: <b>${met.form}</b></span>
+                        <span>Spoil/Fear: <b>${met.loyalSpoil} / ${met.loyalFear}</b></span>
+                        <span>Gosta: <b>${escapeHTML(met.itemLike)}</b></span>
+                        <span>Odeia: <b>${escapeHTML(met.itemDislike)}</b></span>
+                    </div>
+                `;
+            } else {
+                metaEl.innerHTML = '<div class="cop-alert-empty">Ative o modo Min-Max na barra superior para ver valores internos de Forma, Lealdade e Gostos.</div>';
+            }
+        }
     }
 
     function renderSaveWatchPicker() {
@@ -604,7 +938,7 @@
         box.style.display = '';
         box.innerHTML = `
             <div class="cop-card-subhead">
-                <strong>Monstros encontrados no Save (${list.length})</strong>
+                <strong>Monstros no Save (${list.length})</strong>
                 <button type="button" class="btn btn-accent-ghost btn-xs" id="cop-import-save-freezer">${Icons.layers(13)}<span>Importar Todos p/ Geladeira</span></button>
             </div>
             <div class="cop-save-pills">
@@ -618,14 +952,8 @@
     }
 
     function bindCopilotEvents() {
-        $('cop-btn-connect-ws')?.addEventListener('click', () => {
-            if (wsClient && (wsClient.readyState === WebSocket.OPEN || wsClient.readyState === WebSocket.CONNECTING)) {
-                disconnectWebSocket();
-            } else {
-                connectWebSocket(false);
-            }
-        });
-
+        $('cop-btn-connect-ws')?.addEventListener('click', () => connectWebSocket(false));
+        $('cop-btn-disconnect')?.addEventListener('click', () => disconnectAll(false));
         $('cop-btn-watch-folder')?.addEventListener('click', startSaveFolderWatch);
 
         $('cop-save-file-input')?.addEventListener('change', e => {
@@ -643,12 +971,8 @@
         });
 
         $('cop-mock-select')?.addEventListener('change', e => {
-            if (appState.copilot.connectionType === 'mock' || !appState.copilot.snapshot) {
-                loadDemoScenario(e.target.value);
-            } else {
-                appState.copilot.mockScenario = e.target.value;
-                persistCopilotPrefs();
-            }
+            appState.copilot.mockScenario = e.target.value;
+            persistCopilotPrefs();
         });
 
         $('cop-btn-mock-step')?.addEventListener('click', advanceDemoStep);
@@ -691,7 +1015,7 @@
             renderCopilotDashboard();
         });
 
-        $('cop-dashboard')?.addEventListener('click', e => {
+        $('cop-live-shell')?.addEventListener('click', e => {
             const m = appState.copilot.lastEvaluation?.monster;
             if (!m) return;
 
@@ -764,7 +1088,8 @@
                 .join('');
         }
         syncCopilotControlsUI();
-        renderCopilotDashboard();
+        setViewShell(false);
+        updateConnectionBadge('idle', 'Pronto para conectar ao Monster Rancher 2 DX');
     }
 
     Object.assign(UI, {

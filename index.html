@@ -15,12 +15,12 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <script src="vendor/chart.umd.min.js?v=33"></script>
+    <script src="vendor/chart.umd.min.js?v=34"></script>
 
-    <link rel="stylesheet" href="css/tokens.css?v=33">
-    <link rel="stylesheet" href="css/base.css?v=33">
-    <link rel="stylesheet" href="css/components.css?v=33">
-    <link rel="stylesheet" href="css/views.css?v=33">
+    <link rel="stylesheet" href="css/tokens.css?v=34">
+    <link rel="stylesheet" href="css/base.css?v=34">
+    <link rel="stylesheet" href="css/components.css?v=34">
+    <link rel="stylesheet" href="css/views.css?v=34">
 </head>
 <body>
 
@@ -40,6 +40,10 @@
         </div>
 
         <div class="topbar-actions">
+            <button type="button" class="btn btn-live-pill" id="btn-topbar-live" style="display:none;" title="Voltar para o Copiloto Live">
+                <span class="live-pulse-dot" id="topbar-live-dot"></span>
+                <span id="topbar-live-label">LIVE</span>
+            </button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-open-freezer">
                 <span class="btn-icon" data-ui-icon="snowflake"></span>
                 <span>Geladeira</span>
@@ -87,7 +91,8 @@
         <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-copilot" data-tab="copilot">
             <span class="tab-title">
                 <span class="btn-icon" data-ui-icon="activity"></span>
-                <span>Copiloto Live</span>
+                <span>Copiloto</span>
+                <span class="tab-live-badge" id="tab-copilot-live-badge"><span class="live-pulse-dot" id="tab-live-dot"></span>LIVE</span>
             </span>
             <span class="tab-desc">Treino ao vivo, segunda tela e save DX</span>
         </button>
@@ -935,147 +940,216 @@
 
     <!-- ==================== TAB 5: COPILOTO LIVE & SEGUNDA TELA ==================== -->
     <main id="tab-copilot" class="tab-content" role="tabpanel">
-        <section class="panel cop-toolbar-panel">
-            <div class="cop-conn-row">
+        <!-- ESTADO 1: DESCONECTADO (LIMPO, SEM CARA DE DEBUG) -->
+        <section id="cop-setup-view">
+            <div class="cop-setup-status-bar">
                 <div class="cop-status-pill">
-                    <span class="cop-status-dot is-idle" id="cop-status-dot"></span>
-                    <span id="cop-status-text">Desconectado (escolha Ao Vivo, Pasta de Save ou Demo)</span>
-                </div>
-
-                <div class="cop-conn-actions">
-                    <input type="text" id="cop-ws-url" class="cop-ws-input" value="ws://127.0.0.1:8765/ws" aria-label="Endereco WebSocket da ponte local">
-                    <button type="button" class="btn btn-primary btn-sm" id="cop-btn-connect-ws">
-                        <span class="btn-icon" data-ui-icon="wifi"></span>
-                        <span>Conectar Live</span>
-                    </button>
-                    <button type="button" class="btn btn-ghost btn-sm" id="cop-btn-watch-folder" title="Vigiar a pasta Documents\KoeiTecmo\mfdx_en no Chrome/Edge">
-                        <span class="btn-icon" data-ui-icon="folder"></span>
-                        <span>Vigiar Pasta Save</span>
-                    </button>
-                    <label class="btn btn-ghost btn-sm sav-btn-label" title="Ler um arquivo BISLPS-* ou .sav avulso">
-                        <span class="btn-icon" data-ui-icon="upload"></span>
-                        <span>Ler Arquivo</span>
-                        <input type="file" id="cop-save-file-input" hidden>
-                    </label>
-                    <button type="button" class="btn btn-ghost btn-sm" id="cop-btn-second-screen">
-                        <span class="btn-icon" data-ui-icon="monitor"></span>
-                        <span>Modo Segunda Tela</span>
-                    </button>
+                    <span class="live-pulse-dot" id="cop-setup-dot"></span>
+                    <span id="cop-setup-status-text">Pronto para conectar ao Monster Rancher 2 DX</span>
                 </div>
             </div>
 
-            <div class="cop-controls-row">
-                <div class="cop-control-group">
-                    <span class="cop-control-label">Transparencia</span>
-                    <div class="segmented-control" id="cop-spoiler-control">
-                        <button type="button" class="seg-btn active" data-cop-spoiler="trainer">Treinador (Sem Spoilers)</button>
-                        <button type="button" class="seg-btn" data-cop-spoiler="minmax">Min-Max (Raio-X)</button>
+            <div class="cop-setup-grid">
+                <article class="panel cop-setup-card is-primary">
+                    <div class="cop-setup-head">
+                        <span class="cop-setup-ico is-live" data-ui-icon="wifi"></span>
+                        <div>
+                            <span class="chip-eyebrow">TEMPO REAL NA SEGUNDA TELA</span>
+                            <h2>Conectar Ao Vivo (MR2 DX Steam)</h2>
+                        </div>
+                    </div>
+                    <p class="cop-setup-desc">Leitura passiva e instantanea da memoria do jogo: Prime, Fadiga, Estresse, Pêssegos, gostos ocultos e melhor treino da semana.</p>
+                    <ol class="cop-setup-steps">
+                        <li>No PC com o jogo, abra <code>bridge/copiloto.bat</code> (se faltar Python, ele avisa e instala).</li>
+                        <li>Clique abaixo para conectar (ou use a aba que o script abre sozinho).</li>
+                    </ol>
+                    <div class="cop-setup-actions">
+                        <button type="button" class="btn btn-primary btn-lg" id="cop-btn-connect-ws">
+                            <span class="btn-icon" data-ui-icon="wifi"></span>
+                            <span>Conectar Ao Vivo</span>
+                        </button>
+                    </div>
+                    <details class="cop-adv-details">
+                        <summary>Configuracao avancada de porta</summary>
+                        <div class="cop-adv-row">
+                            <label for="cop-ws-url">WebSocket local:</label>
+                            <input type="text" id="cop-ws-url" class="cop-ws-input" value="ws://127.0.0.1:8765/ws">
+                        </div>
+                    </details>
+                </article>
+
+                <article class="panel cop-setup-card">
+                    <div class="cop-setup-head">
+                        <span class="cop-setup-ico is-save" data-ui-icon="folder"></span>
+                        <div>
+                            <span class="chip-eyebrow">ZERO INSTALACAO</span>
+                            <h2>Vigiar Pasta de Save (mfdx_en)</h2>
+                        </div>
+                    </div>
+                    <p class="cop-setup-desc">Nao quer rodar Python? No Chrome ou Edge, vincule sua pasta de save uma unica vez e o Copiloto atualiza sozinho a cada save/autosave.</p>
+                    <div class="cop-setup-path">Caminho padrao: <code>Documentos\KoeiTecmo\mfdx_en\</code></div>
+                    <div class="cop-setup-actions">
+                        <button type="button" class="btn btn-ghost" id="cop-btn-watch-folder">
+                            <span class="btn-icon" data-ui-icon="folder"></span>
+                            <span>Vigiar Pasta Save</span>
+                        </button>
+                        <label class="btn btn-ghost btn-sm sav-btn-label" title="Abrir um arquivo BISLPS-* ou .sav avulso">
+                            <span class="btn-icon" data-ui-icon="upload"></span>
+                            <span>Abrir 1 Arquivo</span>
+                            <input type="file" id="cop-save-file-input" hidden>
+                        </label>
+                    </div>
+                </article>
+            </div>
+
+            <section class="panel cop-demo-strip">
+                <div class="cop-demo-left">
+                    <span class="btn-icon" data-ui-icon="play"></span>
+                    <div>
+                        <strong>Sem o jogo instalado aqui?</strong>
+                        <span>Teste o painel ao vivo com cenarios reais simulados:</span>
                     </div>
                 </div>
-
-                <div class="cop-control-group">
-                    <span class="cop-control-label">Objetivo</span>
-                    <div class="segmented-control" id="cop-goal-control">
-                        <button type="button" class="seg-btn active" data-cop-goal="competitive">Competitivo / Rank</button>
-                        <button type="button" class="seg-btn" data-cop-goal="breeding">Alinhar Cruza</button>
-                    </div>
-                </div>
-
-                <div class="cop-control-group">
-                    <span class="cop-control-label">Demo sem jogo</span>
+                <div class="cop-demo-right">
                     <select id="cop-mock-select" class="cop-demo-select" aria-label="Cenario de demonstracao"></select>
-                    <button type="button" class="btn btn-accent-ghost btn-xs" id="cop-btn-load-mock">
+                    <button type="button" class="btn btn-accent-ghost btn-sm" id="cop-btn-load-mock">
                         <span class="btn-icon" data-ui-icon="play"></span>
-                        <span>Testar Cenario</span>
-                    </button>
-                    <button type="button" class="btn btn-ghost btn-xs" id="cop-btn-mock-step" style="display:none;">
-                        <span class="btn-icon" data-ui-icon="refresh"></span>
-                        <span>Avancar 1 Semana</span>
+                        <span>Abrir Demo</span>
                     </button>
                 </div>
-            </div>
+            </section>
+        </section>
 
-            <div class="cop-breeding-box" id="cop-breeding-box" style="display:none;">
-                <span class="cop-control-label">Filhote Alvo para Alinhar:</span>
+        <!-- ESTADO 2: CONECTADO (BARRA FINA + PALCO LIVE ENXUTO) -->
+        <section id="cop-live-shell" style="display:none;">
+            <header class="panel cop-live-bar">
+                <div class="cop-live-bar-left">
+                    <span class="live-pulse-dot" id="cop-status-dot"></span>
+                    <span class="cop-live-status-text" id="cop-status-text">Conectado</span>
+                </div>
+
+                <div class="cop-live-bar-right">
+                    <div class="segmented-control" id="cop-spoiler-control" title="Alternar entre dicas imersivas (sem spoilers) e numeros internos exatos">
+                        <button type="button" class="seg-btn active" data-cop-spoiler="trainer">Treinador</button>
+                        <button type="button" class="seg-btn" data-cop-spoiler="minmax">Min-Max</button>
+                    </div>
+
+                    <div class="segmented-control" id="cop-goal-control" title="Definir foco do plano semanal">
+                        <button type="button" class="seg-btn active" data-cop-goal="competitive">Competitivo</button>
+                        <button type="button" class="seg-btn" data-cop-goal="breeding">Cruza</button>
+                    </div>
+
+                    <button type="button" class="btn btn-accent-ghost btn-xs" id="cop-btn-mock-step" style="display:none;">
+                        <span class="btn-icon" data-ui-icon="refresh"></span>
+                        <span>+1 Semana</span>
+                    </button>
+
+                    <button type="button" class="btn btn-ghost btn-xs" id="cop-btn-second-screen">
+                        <span class="btn-icon" data-ui-icon="monitor"></span>
+                        <span>Segunda Tela</span>
+                    </button>
+
+                    <button type="button" class="btn btn-ghost btn-xs" id="cop-btn-disconnect" title="Desconectar e voltar para selecao de fonte">
+                        <span class="btn-icon" data-ui-icon="close"></span>
+                        <span>Sair</span>
+                    </button>
+                </div>
+            </header>
+
+            <div class="panel cop-breeding-box" id="cop-breeding-box" style="display:none;">
+                <span class="cop-control-label">Filhote Alvo da Cruza:</span>
                 <select id="cop-tgt-main" aria-label="Raca principal alvo"></select>
                 <select id="cop-tgt-sub" aria-label="Sub-raca alvo"></select>
             </div>
-        </section>
 
-        <!-- Estado Inicial / Instrucoes 1-Clique -->
-        <section class="panel cop-empty-card" id="cop-empty-state">
-            <div class="cop-empty-step">
-                <h3><span class="btn-icon" data-ui-icon="wifi"></span>Opcao 1: Ao Vivo na Segunda Tela (MR2 DX Steam)</h3>
-                <p>Leitura 100% passiva (read-only) de fadiga, estresse, vida util, Prime, gostos ocultos e motivacao semana a semana.</p>
-                <ol>
-                    <li>No PC com o jogo, abra a pasta <code>bridge/</code> e de duplo clique em <code>copiloto.bat</code>.</li>
-                    <li>Se faltar Python no PC, o proprio script avisa e oferece instalacao automatica via <code>winget</code>.</li>
-                    <li>Ele abre esta aba ja conectada e detecta o <code>MF2.exe</code> automaticamente.</li>
-                </ol>
-            </div>
-            <div class="cop-empty-step">
-                <h3><span class="btn-icon" data-ui-icon="folder"></span>Opcao 2: Sem Python (Pasta de Save) ou Demo</h3>
-                <p>No Chrome/Edge, clique em <strong>Vigiar Pasta Save</strong> acima e selecione <code>Documentos\KoeiTecmo\mfdx_en\</code> para atualizar sozinho a cada save/autosave.</p>
-                <p>Sem o jogo instalado aqui? Clique em <strong>Testar Cenario</strong> acima para simular o Copiloto em casos reais (Prime, Pos-Erro de Fadiga, Odeia Tablets, Orcamento Baixo e Cruza).</p>
-            </div>
-        </section>
+            <div id="cop-save-watch-monsters" class="panel" style="display:none; margin-bottom:14px;"></div>
 
-        <!-- Dashboard Ativo do Copiloto -->
-        <div id="cop-dashboard" style="display:none;">
-            <div id="cop-save-watch-monsters" class="panel" style="display:none; margin-bottom:16px;"></div>
-
-            <section class="cop-hero-card severity-safe" id="cop-hero-card">
-                <div class="cop-hero-badge" id="cop-hero-badge">RECOMENDACAO</div>
-                <h2 class="cop-hero-headline" id="cop-hero-headline">Carregando...</h2>
-                <p class="cop-hero-reason" id="cop-hero-reason"></p>
-                <div class="cop-hero-trio">
-                    <div class="cop-trio-box">
-                        <span>1. Item da Semana</span>
-                        <strong id="cop-hero-item">-</strong>
-                    </div>
-                    <div class="cop-trio-box">
-                        <span>2. Treino / Acao Principal</span>
-                        <strong id="cop-hero-action">-</strong>
-                    </div>
-                    <div class="cop-trio-box">
-                        <span>3. Custo Estimado</span>
-                        <strong id="cop-hero-cost">0G</strong>
-                    </div>
+            <!-- Aguardando monstro / jogo -->
+            <section class="panel cop-waiting-card" id="cop-waiting-card" style="display:none;">
+                <span class="live-pulse-dot is-connecting"></span>
+                <div>
+                    <h3 id="cop-waiting-title">Ponte pronta — aguardando monstro ativo</h3>
+                    <p id="cop-waiting-desc">Abra o Monster Rancher 2 DX e carregue um rancho para iniciar a leitura em tempo real.</p>
                 </div>
             </section>
 
-            <div class="cop-main-grid">
-                <div class="cop-col">
-                    <section class="panel" id="cop-monster-card"></section>
-                    <section class="panel" id="cop-alignment-card" style="display:none;"></section>
-                    <section class="panel">
-                        <div class="cop-section-title">
-                            <span class="btn-icon" data-ui-icon="shield"></span>
-                            <span>Alertas Inteligentes &amp; Adaptacoes</span>
+            <!-- Dashboard Principal Enxuto -->
+            <div id="cop-dashboard" style="display:none;">
+                <!-- BLOCO A: COMANDO FACA AGORA -->
+                <section class="cop-hero-card severity-safe" id="cop-hero-card">
+                    <div class="cop-hero-top">
+                        <span class="cop-hero-badge" id="cop-hero-badge">RECOMENDACAO</span>
+                        <span class="cop-hero-reason" id="cop-hero-reason"></span>
+                    </div>
+                    <h2 class="cop-hero-headline" id="cop-hero-headline">Carregando...</h2>
+
+                    <div class="cop-action-duo">
+                        <div class="cop-duo-card" id="cop-hero-item-card">
+                            <div class="cop-duo-icon" id="cop-hero-item-ico"></div>
+                            <div class="cop-duo-info">
+                                <span class="cop-duo-label">1. Item da Semana</span>
+                                <strong class="cop-duo-title" id="cop-hero-item">-</strong>
+                                <span class="cop-duo-sub" id="cop-hero-cost">0G</span>
+                            </div>
                         </div>
-                        <div class="cop-alerts-list" id="cop-alerts-list"></div>
-                    </section>
+
+                        <div class="cop-duo-card" id="cop-hero-action-card">
+                            <div class="cop-duo-icon" id="cop-hero-action-ico"></div>
+                            <div class="cop-duo-info">
+                                <span class="cop-duo-label">2. Treino / Acao</span>
+                                <strong class="cop-duo-title" id="cop-hero-action">-</strong>
+                                <div class="cop-duo-tags" id="cop-hero-action-tags"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="cop-critical-alerts" id="cop-critical-alerts" style="display:none;"></div>
+                </section>
+
+                <!-- BLOCO B: MONSTRO + COLUNA LATERAL ENXUTA -->
+                <div class="cop-main-grid">
+                    <div class="cop-col">
+                        <section class="panel cop-monster-panel" id="cop-monster-card"></section>
+                    </div>
+
+                    <div class="cop-col">
+                        <section class="panel" id="cop-alignment-card" style="display:none;"></section>
+
+                        <section class="panel">
+                            <div class="cop-section-title">
+                                <span class="btn-icon" data-ui-icon="clock"></span>
+                                <span>Proximas 3 Semanas</span>
+                            </div>
+                            <div class="cop-proj-list" id="cop-projection-list"></div>
+                        </section>
+
+                        <section class="panel" id="cop-bag-card"></section>
+                    </div>
                 </div>
 
-                <div class="cop-col">
-                    <section class="panel">
-                        <div class="cop-section-title">
-                            <span class="btn-icon" data-ui-icon="clock"></span>
-                            <span>Projecao Adaptativa (Proximas 3 Semanas)</span>
+                <!-- BLOCO C: GAVETA RECOLHIVEL PARA DETALHES AVANCADOS -->
+                <details class="panel cop-details-drawer" id="cop-details-drawer">
+                    <summary id="cop-details-summary">Ver detalhes avancados (Ranking de Drills, Gostos e Alertas secundarios)</summary>
+                    <div class="cop-drawer-grid">
+                        <div>
+                            <div class="cop-section-title">
+                                <span class="btn-icon" data-ui-icon="sliders"></span>
+                                <span>Ranking de Drills</span>
+                            </div>
+                            <div class="cop-drills-list" id="cop-drills-list"></div>
                         </div>
-                        <div class="cop-proj-list" id="cop-projection-list"></div>
-                    </section>
-
-                    <section class="panel">
-                        <div class="cop-section-title">
-                            <span class="btn-icon" data-ui-icon="sliders"></span>
-                            <span>Ranking de Drills para este Monstro</span>
+                        <div>
+                            <div class="cop-section-title">
+                                <span class="btn-icon" data-ui-icon="shield"></span>
+                                <span>Notas &amp; Alertas Secundarios</span>
+                            </div>
+                            <div class="cop-alerts-list" id="cop-alerts-list"></div>
+                            <div class="cop-extra-meta" id="cop-extra-meta"></div>
                         </div>
-                        <div class="cop-drills-list" id="cop-drills-list"></div>
-                    </section>
-                </div>
+                    </div>
+                </details>
             </div>
-        </div>
+        </section>
     </main>
 </div>
 
@@ -1216,26 +1290,27 @@
 </div>
 
 <!-- Scripts clássicos em ordem (compatível com file:// e servidores estáticos) -->
-<script src="js/variations_data.js?v=33"></script>
-<script src="js/unlocks_data.js?v=33"></script>
-<script src="js/data.js?v=33"></script>
-<script src="js/icons.js?v=33"></script>
-<script src="js/breeding.js?v=33"></script>
-<script src="js/advisor.js?v=33"></script>
-<script src="js/explorer.js?v=33"></script>
-<script src="js/target.js?v=33"></script>
-<script src="js/copilot.js?v=33"></script>
-<script src="js/save_parser.js?v=33"></script>
-<script src="js/storage.js?v=33"></script>
+<script src="js/variations_data.js?v=34"></script>
+<script src="js/unlocks_data.js?v=34"></script>
+<script src="js/data.js?v=34"></script>
+<script src="js/icons.js?v=34"></script>
+<script src="js/game_icons.js?v=34"></script>
+<script src="js/breeding.js?v=34"></script>
+<script src="js/advisor.js?v=34"></script>
+<script src="js/explorer.js?v=34"></script>
+<script src="js/target.js?v=34"></script>
+<script src="js/copilot.js?v=34"></script>
+<script src="js/save_parser.js?v=34"></script>
+<script src="js/storage.js?v=34"></script>
 
-<script src="js/ui/core.js?v=33"></script>
-<script src="js/ui/forms.js?v=33"></script>
-<script src="js/ui/calculator_ui.js?v=33"></script>
-<script src="js/ui/explorer_ui.js?v=33"></script>
-<script src="js/ui/target_ui.js?v=33"></script>
-<script src="js/ui/dex_ui.js?v=33"></script>
-<script src="js/ui/copilot_ui.js?v=33"></script>
-<script src="js/ui/modals.js?v=33"></script>
-<script src="js/ui/app.js?v=33"></script>
+<script src="js/ui/core.js?v=34"></script>
+<script src="js/ui/forms.js?v=34"></script>
+<script src="js/ui/calculator_ui.js?v=34"></script>
+<script src="js/ui/explorer_ui.js?v=34"></script>
+<script src="js/ui/target_ui.js?v=34"></script>
+<script src="js/ui/dex_ui.js?v=34"></script>
+<script src="js/ui/copilot_ui.js?v=34"></script>
+<script src="js/ui/modals.js?v=34"></script>
+<script src="js/ui/app.js?v=34"></script>
 </body>
 </html>

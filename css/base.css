@@ -263,6 +263,142 @@ body.second-screen-mode .page-shell {
     padding: 12px 14px 36px;
 }
 
+body.second-screen-mode.on-copilot-tab .topbar {
+    display: none;
+}
+
+body.second-screen-mode.on-copilot-tab .page-shell {
+    padding-top: 12px;
+}
+
+/* ==================== INDICADOR GLOBAL LIVE ==================== */
+
+@keyframes copSoftPulse {
+    0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 0.48;
+        transform: scale(0.86);
+    }
+}
+
+.live-pulse-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--dim);
+    flex: 0 0 auto;
+    display: inline-block;
+}
+
+.live-pulse-dot.is-live {
+    background: var(--green);
+    box-shadow: 0 0 0 3px var(--green-dim);
+    animation: copSoftPulse 2.4s ease-in-out infinite;
+}
+
+.live-pulse-dot.is-connecting {
+    background: var(--gold);
+    box-shadow: 0 0 0 3px var(--gold-dim);
+    animation: copSoftPulse 1.6s ease-in-out infinite;
+}
+
+.live-pulse-dot.is-save_watch {
+    background: var(--teal);
+    box-shadow: 0 0 0 3px var(--teal-dim);
+    animation: copSoftPulse 2.6s ease-in-out infinite;
+}
+
+.live-pulse-dot.is-mock {
+    background: var(--indigo);
+    box-shadow: 0 0 0 3px var(--indigo-dim);
+}
+
+.live-pulse-dot.is-prime {
+    background: var(--gold);
+    box-shadow: 0 0 0 3px var(--gold-dim);
+    animation: copSoftPulse 2.2s ease-in-out infinite;
+}
+
+.live-pulse-dot.is-critical {
+    background: var(--red);
+    box-shadow: 0 0 0 3px var(--red-dim);
+    animation: copSoftPulse 1.5s ease-in-out infinite;
+}
+
+.live-pulse-dot.is-freeze {
+    background: var(--teal);
+    box-shadow: 0 0 0 3px var(--teal-dim);
+    animation: copSoftPulse 2.2s ease-in-out infinite;
+}
+
+.btn-live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(52, 211, 153, 0.38);
+    background: var(--green-dim);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: var(--font-mono);
+}
+
+.btn-live-pill.is-save_watch {
+    border-color: rgba(45, 212, 191, 0.42);
+    background: var(--teal-dim);
+}
+
+.btn-live-pill.is-mock {
+    border-color: rgba(99, 102, 241, 0.42);
+    background: var(--indigo-dim);
+}
+
+.tab-live-badge {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    background: var(--surface-overlay);
+    border: 1px solid var(--border);
+    color: var(--muted);
+}
+
+.tab-live-badge.is-active {
+    border-color: rgba(52, 211, 153, 0.45);
+    background: var(--green-dim);
+    color: var(--green);
+}
+
+.tab-live-badge.is-save_watch {
+    border-color: rgba(45, 212, 191, 0.45);
+    background: var(--teal-dim);
+    color: var(--teal);
+}
+
+.tab-live-badge.is-mock {
+    border-color: rgba(99, 102, 241, 0.45);
+    background: var(--indigo-dim);
+    color: var(--indigo-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .live-pulse-dot {
+        animation: none !important;
+    }
+}
+
 .guide-head {
     display: flex;
     justify-content: space-between;
