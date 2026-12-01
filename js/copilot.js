@@ -37,6 +37,8 @@
         { id: 4, key: 'Prodigy', label: 'Prodigio', note: 'Crescimento forte e acelerado.' }
     ];
 
+    const MR2_MONTHS = ['Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez', 'Jan', 'Fev', 'Mar'];
+
     // Limites acumulados de vida consumida (elapsedRatio = (initialLifespan - lifespan) / initialLifespan)
     const LIFE_STAGE_THRESHOLDS = {
         0: [0.10, 0.20, 0.30, 0.40, 0.55, 0.70, 0.80, 0.90, 0.95, 1.01], // Normal
@@ -981,6 +983,86 @@
         };
     }
 
+    function calcMr2Calendar(week, age = 0) {
+        const hasWeek = week !== null && week !== undefined && week !== '' && Number.isFinite(Number(week)) && Number(week) >= 0;
+        const total = hasWeek ? Math.floor(Number(week)) : Math.max(0, Math.floor(Number(age) || 0));
+        const year = 1000 + Math.floor(total / 48);
+        const monthIndex = Math.floor(total / 4) % 12;
+        const monthName = MR2_MONTHS[monthIndex];
+        const weekOfMonth = (total % 4) + 1;
+        const isFeedWeek = weekOfMonth === 1;
+        const label = hasWeek
+            ? `${monthName} · Sem ${weekOfMonth}/4`
+            : `Mes ${monthIndex + 1} · Sem ${weekOfMonth}/4`;
+        return {
+            totalWeeks: total,
+            year,
+            monthIndex,
+            monthName,
+            weekOfMonth,
+            isFeedWeek,
+            fromGameWeek: hasWeek,
+            label
+        };
+    }
+
+    function evaluateWeeklyCoaching(state, condition, actionType, spoilerMode = 'trainer') {
+        const calendar = calcMr2Calendar(state.week, state.age);
+        const cond = condition || evaluateMonsterCondition(state, spoilerMode);
+
+        let pickedFood;
+        if (state.form <= -20 && state.money >= 100 && state.itemDislike !== 2) {
+            pickedFood = { id: 2, name: 'Meat', cost: 100, reason: 'Recupera peso' };
+        } else if (state.form >= 25) {
+            pickedFood = state.itemDislike !== 0
+                ? { id: 0, name: 'Potato', cost: 0, reason: 'Controla peso' }
+                : { id: 3, name: 'Milk', cost: 20, reason: 'Controla peso' };
+        } else if (state.itemDislike !== 5 && state.money >= 800) {
+            pickedFood = { id: 5, name: 'Tablets', cost: 200, reason: '-15 estresse/mes' };
+        } else if (state.itemDislike !== 1 && state.money >= 250) {
+            pickedFood = { id: 1, name: 'Fish', cost: 50, reason: 'Equilibrada' };
+        } else if (state.itemDislike !== 3 && state.money >= 100) {
+            pickedFood = { id: 3, name: 'Milk', cost: 20, reason: 'Economica' };
+        } else {
+            pickedFood = { id: 0, name: 'Potato', cost: 0, reason: 'Gratuita' };
+        }
+
+        const monthlyFood = {
+            ...pickedFood,
+            isFeedWeek: calendar.isFeedWeek,
+            isPreferred: pickedFood.id === state.itemLike
+        };
+
+        const spoil = Math.max(0, Math.min(100, Math.floor(Number(state.loyalSpoil) || 0)));
+        const fear = Math.max(0, Math.min(100, Math.floor(Number(state.loyalFear) || 0)));
+        const loyalty = cond.loyalty;
+        const diff = spoil - fear;
+
+        let discipline;
+        if (fear > 80) {
+            discipline = { action: 'Praise se acertar · Sem Scold', shortTag: 'Reduzir Fear', zone: 'crit' };
+        } else if (diff > 25 && loyalty < 90) {
+            discipline = { action: 'Scold se falhar/enganar', shortTag: 'Subir Fear (Scold)', zone: 'warn' };
+        } else if (diff < -25 && loyalty < 90) {
+            discipline = { action: 'Praise se acertar · Sem Scold', shortTag: 'Subir Spoil (Praise)', zone: 'warn' };
+        } else if (loyalty < 90) {
+            discipline = { action: 'Praise em Great · Scold se enganar', shortTag: 'Subir p/ 90+', zone: 'info' };
+        } else {
+            discipline = { action: 'Manter (Praise em Great)', shortTag: 'Lealdade 90+', zone: 'good' };
+        }
+
+        let formAction;
+        if (state.form <= -25) {
+            formAction = { action: 'Engordar (Meat/Fish ou Rest)', shortTag: 'Engordar', zone: 'warn' };
+        } else if (state.form >= 25) {
+            formAction = { action: 'Controlar peso (evitar doces)', shortTag: 'Controlar peso', zone: 'warn' };
+        } else {
+            formAction = { action: 'Peso ideal — manter', shortTag: 'Peso Ideal', zone: 'good' };
+        }
+
+        return { calendar, monthlyFood, discipline, formAction };
+    }
+
     function evaluateCopilot(rawInput, options = {}) {
         const state = normalizeSnapshot(rawInput);
         if (!state) {
@@ -1340,6 +1422,7 @@
             };
 
         const condition = evaluateMonsterCondition(state, spoilerMode);
+        const coaching = evaluateWeeklyCoaching(state, condition, actionType, spoilerMode);
 
         return {
             ready: true,
@@ -1361,6 +1444,7 @@
             },
             afterOutcome,
             condition,
+            coaching,
             priorityStats: priorityStats.map(idx => ({ index: idx, abbr: STAT_ABBR[idx], name: STAT_NAMES[idx], grade: GAIN_TO_GRADE[state.growthRates[idx]] })),
             rankedDrills: rankedAll,
             alignment: alignmentInfo,
@@ -1617,15 +1701,18 @@
         LIFE_STAGES,
         LIFE_TYPES,
         LIFE_STAGE_THRESHOLDS,
+        MR2_MONTHS,
         RANKS,
         DRILLS,
         ITEM_CATALOG,
         calcLifeStageFromLifespan,
         calcLifespanIndex,
+        calcMr2Calendar,
         normalizeSnapshot,
         simulateActionOutcome,
         estimateDrillOutcome,
         evaluateMonsterCondition,
+        evaluateWeeklyCoaching,
         evaluateBreedingAlignment,
         evaluateCopilot,
         getMockScenarios,

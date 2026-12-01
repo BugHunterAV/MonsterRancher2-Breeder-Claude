@@ -645,6 +645,45 @@
             }
         }
 
+        const coachBarEl = $('cop-coaching-bar');
+        if (coachBarEl && ev.coaching) {
+            const cal = ev.coaching.calendar;
+            const food = ev.coaching.monthlyFood;
+            const disc = ev.coaching.discipline;
+            const formAct = ev.coaching.formAction;
+            const foodBadge = food.isFeedWeek
+                ? '<span class="cop-coach-today">HOJE</span>'
+                : '';
+            const foodCost = food.cost > 0 ? ` (${food.cost}G)` : ' (0G)';
+            coachBarEl.style.display = '';
+            coachBarEl.innerHTML = `
+                <div class="cop-coach-pill ${food.isFeedWeek ? 'is-today' : 'is-info'}" title="Semana 1 de cada mes e dia de escolher comida mensal no rancho">
+                    <span class="cop-coach-k">Mes / Comida</span>
+                    <div class="cop-coach-v">
+                        <strong>${escapeHTML(cal.label)}</strong> ${foodBadge}
+                        <span>${escapeHTML(food.name)}${escapeHTML(foodCost)} · ${escapeHTML(food.reason)}</span>
+                    </div>
+                </div>
+                <div class="cop-coach-pill is-${escapeHTML(disc.zone)}" title="Como reagir caso o monstro tente enganar, falhar ou fizer Great no treino">
+                    <span class="cop-coach-k">Disciplina</span>
+                    <div class="cop-coach-v">
+                        <strong>${escapeHTML(disc.action)}</strong>
+                        <span>${escapeHTML(disc.shortTag)}</span>
+                    </div>
+                </div>
+                <div class="cop-coach-pill is-${escapeHTML(formAct.zone)}" title="Ajuste de peso (Forma) para manter o equilibrio em treino e arena">
+                    <span class="cop-coach-k">Peso / Forma</span>
+                    <div class="cop-coach-v">
+                        <strong>${escapeHTML(formAct.action)}</strong>
+                        <span>${escapeHTML(formAct.shortTag)}</span>
+                    </div>
+                </div>
+            `;
+        } else if (coachBarEl) {
+            coachBarEl.style.display = 'none';
+            coachBarEl.innerHTML = '';
+        }
+
         if (forecastBoxEl) {
             if (f && !f.isRecovery) {
                 const reasonsHtml = (f.reasons || []).map(r => `
@@ -658,33 +697,39 @@
                     : '<li>Rotina atual ja esta otimizada para este estagio de vida.</li>';
                 forecastBoxEl.style.display = '';
                 forecastBoxEl.innerHTML = `
-                    <div class="cop-forecast-cols">
-                        <div>
-                            <div class="cop-forecast-col-title">Por que esta estimativa? (Great: +${f.primaryGain.greatMin} a +${f.primaryGain.greatMax} ${escapeHTML(f.primaryGain.statAbbr)})</div>
-                            <div class="cop-factor-chips">${reasonsHtml}</div>
-                        </div>
-                        <div>
-                            <div class="cop-forecast-col-title">Como melhorar ainda mais:</div>
-                            <ul class="cop-tips-list">${tipsHtml}</ul>
+                    <summary>Detalhes da estimativa: por que e como melhorar (Great: +${f.primaryGain.greatMin} a +${f.primaryGain.greatMax} ${escapeHTML(f.primaryGain.statAbbr)})</summary>
+                    <div class="cop-forecast-body">
+                        <div class="cop-forecast-cols">
+                            <div>
+                                <div class="cop-forecast-col-title">Por que esta estimativa?</div>
+                                <div class="cop-factor-chips">${reasonsHtml}</div>
+                            </div>
+                            <div>
+                                <div class="cop-forecast-col-title">Como melhorar ainda mais:</div>
+                                <ul class="cop-tips-list">${tipsHtml}</ul>
+                            </div>
                         </div>
                     </div>
                 `;
             } else if (f && f.isRecovery) {
                 forecastBoxEl.style.display = '';
                 forecastBoxEl.innerHTML = `
-                    <div class="cop-forecast-cols">
-                        <div>
-                            <div class="cop-forecast-col-title">Por que descansar agora?</div>
-                            <div class="cop-factor-chips">
-                                <span class="cop-factor-chip is-pos"><strong>Queda de risco:</strong> Em ${escapeHTML(f.drillName)}, a chance de falha cai de ${f.beforeFailPct}% para ~${f.afterFailPct}% na proxima semana.</span>
-                                <span class="cop-factor-chip is-neutral"><strong>Protecao de vida:</strong> Evita perda extra de semanas por fadiga e tensao acumuladas.</span>
+                    <summary>Por que descansar agora? (Falha cai de ${f.beforeFailPct}% para ~${f.afterFailPct}%)</summary>
+                    <div class="cop-forecast-body">
+                        <div class="cop-forecast-cols">
+                            <div>
+                                <div class="cop-forecast-col-title">Impacto do Rest</div>
+                                <div class="cop-factor-chips">
+                                    <span class="cop-factor-chip is-pos"><strong>Queda de risco:</strong> Em ${escapeHTML(f.drillName)}, a chance de falha cai de ${f.beforeFailPct}% para ~${f.afterFailPct}% na proxima semana.</span>
+                                    <span class="cop-factor-chip is-neutral"><strong>Protecao de vida:</strong> Evita perda extra de semanas por fadiga e tensao acumuladas.</span>
+                                </div>
                             </div>
-                        </div>
-                        <div>
-                            <div class="cop-forecast-col-title">Como melhorar ainda mais:</div>
-                            <ul class="cop-tips-list">
-                                <li>Apos o Rest, retome treinos leves ou use Nuts Oil / Mint Leaf antes de voltar ao Hard Drill.</li>
-                            </ul>
+                            <div>
+                                <div class="cop-forecast-col-title">Proximo passo:</div>
+                                <ul class="cop-tips-list">
+                                    <li>Apos o Rest, retome treinos leves ou use Nuts Oil / Mint Leaf antes de voltar ao Hard Drill.</li>
+                                </ul>
+                            </div>
                         </div>
                     </div>
                 `;
@@ -772,6 +817,13 @@
                     <div class="cop-marker-now is-${escapeHTML(met.zone)}" style="left:${currPct}%" title="Posicao atual"></div>
                 </div>
 
+                <div class="cop-zone-legend">
+                    <span class="is-green">Seguro (&lt;45)</span>
+                    <span class="is-amber">Atencao (45-69)</span>
+                    <span class="is-red">Perde Vida (70+)</span>
+                    <span class="cop-legend-dots"><i class="dot-now"></i>Atual <i class="dot-ghost"></i>Apos</span>
+                </div>
+
                 ${met.visible ? `
                     <div class="cop-minmax-strip">
                         <span>Fadiga <b>${met.fatigue}</b></span>
@@ -793,64 +845,88 @@
         const dFear = renderDeltaBadge(lastBioDeltas.fear, true);
         const dForm = renderDeltaBadge(lastBioDeltas.form, true);
 
-        const loyalOrigin = showExact
-            ? `Origem: (${cond.spoil} Spoil + ${cond.fear} Fear) / 2 = ${cond.loyalty}`
-            : 'Origem: media entre Mimo (Spoil) e Respeito (Fear)';
-
-        const splitText = showExact
-            ? `<span>Spoil <b>${cond.spoil}</b> ${dSpoil}</span><span>Fear <b>${cond.fear}</b> ${dFear}</span>`
-            : `<span>Mimo: <b>${escapeHTML(cond.spoilLevel)}</b></span><span>Respeito: <b>${escapeHTML(cond.fearLevel)}</b></span>`;
-
+        const loyalFoot = cond.loyalty >= 90 ? '90+ OK (0% trapaca)' : `Meta 90+ (-${cond.toZeroCheat})`;
+        const splitMain = showExact
+            ? `${dSpoil}${cond.spoil} / ${cond.fear}${dFear}`
+            : `${escapeHTML(cond.spoilLevel)} / ${escapeHTML(cond.fearLevel)}`;
+        const formShort = cond.form.label.split(' (')[0];
         const formValTxt = showExact && cond.form.value !== null
-            ? `<strong>${cond.form.value > 0 ? `+${cond.form.value}` : cond.form.value}</strong>`
+            ? `${cond.form.value > 0 ? `+${cond.form.value}` : cond.form.value}`
             : '';
+
+        const cal = ev.coaching?.calendar;
+        const disc = ev.coaching?.discipline;
+        const food = ev.coaching?.monthlyFood;
+        const formAct = ev.coaching?.formAction;
+        const weekSub = food?.isFeedWeek
+            ? `Dia de Comida: ${food.name}`
+            : (formAct ? formAct.shortTag : '');
 
         return `
             <div class="cop-bio-section">
                 <div class="cop-bio-head">
-                    <span>Estado Fisico &amp; Disciplina</span>
-                    <button type="button" class="cop-bio-help-btn" id="cop-open-bio-guide">Entender impactos</button>
+                    <span>Status Fixo (Disciplina &amp; Peso)</span>
+                    <button type="button" class="cop-bio-help-btn" id="cop-open-bio-guide">? Guia de impactos</button>
                 </div>
-                <div class="cop-bio-grid">
-                    <div class="cop-bio-card is-${escapeHTML(cond.loyaltyInfo.zone)}">
-                        <div class="cop-bio-card-head">
-                            <span class="cop-bio-title">Lealdade</span>
-                            <span class="cop-bio-val">${dLoy}<strong>${cond.loyalty}/100</strong></span>
+                <div class="cop-hud-grid">
+                    <div class="cop-hud-tile is-${escapeHTML(cond.loyaltyInfo.zone)}" title="${escapeHTML(cond.loyaltyInfo.impact)}">
+                        <div class="cop-hud-top">
+                            <span class="cop-hud-k">Lealdade</span>
+                            <span class="cop-hud-v">${dLoy}<strong>${cond.loyalty}/100</strong></span>
                         </div>
-                        <div class="cop-bio-pill is-${escapeHTML(cond.style.zone)}">${escapeHTML(cond.style.label)}</div>
-                        <div class="cop-loyal-track" title="90+ zera trapacas no treino">
+                        <div class="cop-loyal-track">
                             <div class="cop-loyal-fill is-${escapeHTML(cond.loyaltyInfo.zone)}" style="width:${cond.loyalty}%"></div>
-                            <div class="cop-loyal-mark" style="left:90%" title="Meta 90+ (0% trapaca)"></div>
+                            <div class="cop-loyal-mark" style="left:90%" title="Meta 90+"></div>
                         </div>
-                        <div class="cop-bio-origin">${escapeHTML(loyalOrigin)}</div>
-                        <div class="cop-bio-note">${escapeHTML(cond.loyaltyInfo.impact)}</div>
+                        <div class="cop-hud-foot">
+                            <span>${escapeHTML(cond.loyaltyInfo.label)}</span>
+                            <span>${escapeHTML(loyalFoot)}</span>
+                        </div>
                     </div>
 
-                    <div class="cop-bio-card is-${escapeHTML(cond.style.zone)}">
-                        <div class="cop-bio-card-head">
-                            <span class="cop-bio-title">Spoil vs Fear</span>
-                            <span class="cop-bio-subtag">${escapeHTML(cond.loyaltyInfo.label)}</span>
+                    <div class="cop-hud-tile is-${escapeHTML(cond.style.zone)}" title="${escapeHTML(cond.balanceHint)}">
+                        <div class="cop-hud-top">
+                            <span class="cop-hud-k">Spoil / Fear</span>
+                            <span class="cop-hud-v"><strong>${splitMain}</strong></span>
                         </div>
-                        <div class="cop-split-bar" title="Equilibrio entre Mimo (Spoil) e Respeito (Fear)">
+                        <div class="cop-split-bar">
                             <div class="cop-split-spoil" style="width:${cond.spoilSharePct}%"></div>
                             <div class="cop-split-fear" style="width:${100 - cond.spoilSharePct}%"></div>
                         </div>
-                        <div class="cop-split-nums">${splitText}</div>
-                        <div class="cop-bio-note">${escapeHTML(cond.balanceHint)}</div>
+                        <div class="cop-hud-foot">
+                            <span class="cop-hud-dots"><i class="dot-spoil"></i>Spoil <i class="dot-fear"></i>Fear</span>
+                            <span class="cop-bio-pill is-${escapeHTML(cond.style.zone)}">${escapeHTML(cond.style.label.split(' (')[0])}</span>
+                        </div>
                     </div>
 
-                    <div class="cop-bio-card is-${escapeHTML(cond.form.zone)}">
-                        <div class="cop-bio-card-head">
-                            <span class="cop-bio-title">Forma (Peso)</span>
-                            <span class="cop-bio-val">${dForm}${formValTxt}</span>
+                    <div class="cop-hud-tile is-${escapeHTML(cond.form.zone)}" title="${escapeHTML(cond.form.impact)}">
+                        <div class="cop-hud-top">
+                            <span class="cop-hud-k">Peso (Forma)</span>
+                            <span class="cop-hud-v">${dForm}<strong>${escapeHTML(formShort)}${formValTxt ? ` (${formValTxt})` : ''}</strong></span>
                         </div>
-                        <div class="cop-bio-pill is-${escapeHTML(cond.form.zone)}">${escapeHTML(cond.form.label)}</div>
-                        <div class="cop-form-meter" title="Centro (-19 a +19) e a Forma Normal ideal">
+                        <div class="cop-form-meter">
                             <div class="cop-form-zone-ideal"></div>
                             <div class="cop-form-marker is-${escapeHTML(cond.form.zone)}" style="left:${cond.form.pct}%"></div>
                         </div>
-                        <div class="cop-form-scale"><span>Magro</span><span>Ideal</span><span>Pesado</span></div>
-                        <div class="cop-bio-note">${escapeHTML(cond.form.impact)}</div>
+                        <div class="cop-hud-foot">
+                            <span>Magro</span>
+                            <span>Ideal</span>
+                            <span>Pesado</span>
+                        </div>
+                    </div>
+
+                    <div class="cop-hud-tile is-${escapeHTML(disc ? disc.zone : 'info')}" title="${escapeHTML(disc ? disc.action : '')}">
+                        <div class="cop-hud-top">
+                            <span class="cop-hud-k">Mes / Foco</span>
+                            <span class="cop-hud-v"><strong>${escapeHTML(cal ? cal.label : '-')}</strong></span>
+                        </div>
+                        <div class="cop-hud-focus-line">
+                            <span class="cop-bio-pill is-${escapeHTML(disc ? disc.zone : 'good')}">${escapeHTML(disc ? disc.shortTag : '-')}</span>
+                            ${food?.isFeedWeek ? '<span class="cop-coach-today">COMIDA</span>' : ''}
+                        </div>
+                        <div class="cop-hud-foot">
+                            <span>${escapeHTML(weekSub)}</span>
+                        </div>
                     </div>
                 </div>
             </div>

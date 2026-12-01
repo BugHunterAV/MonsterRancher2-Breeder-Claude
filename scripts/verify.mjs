@@ -606,7 +606,34 @@ function verifyCopilotEngine() {
         'advanceMockSnapshot deve atualizar dinamicamente form e spoil/fear'
     );
 
-    console.log('PASS: copilot.js validado (LI, Prime/Peach, Recuperacao, Gostos, Orcamento, Treinador vs Min-Max, Teto 999, Ciclo de Vida, Estimativas e Condicao).');
+    // 16. calcMr2Calendar e evaluateWeeklyCoaching (Mes/Comida, Scold/Praise, Forma)
+    const cal0 = copilot.calcMr2Calendar(0);
+    assert.equal(cal0.label, 'Abr · Sem 1/4');
+    assert.equal(cal0.isFeedWeek, true);
+    const cal1 = copilot.calcMr2Calendar(1);
+    assert.equal(cal1.isFeedWeek, false);
+
+    // Monstro que odeia Tablets nunca recebe Tablets na monthlyFood
+    assert.notEqual(tabletsEval.coaching.monthlyFood.id, 5, 'Nao deve sugerir Tablets quando monstro odeia Tablets');
+    assert.ok(trainerForecastEval.coaching && primeEval.coaching, 'evaluateCopilot deve retornar coaching em ambos os modos');
+
+    // Monstro magro recebe Meat e shortTag Engordar
+    const thinState = copilot.normalizeSnapshot({ monster: { main: 'Tiger', sub: 'Tiger', stats: [200, 200, 200, 200, 200, 200], form: -30, money: 5000 } });
+    const thinCoach = copilot.evaluateWeeklyCoaching(thinState, copilot.evaluateMonsterCondition(thinState), 'light');
+    assert.equal(thinCoach.monthlyFood.name, 'Meat');
+    assert.equal(thinCoach.formAction.shortTag, 'Engordar');
+
+    // Fear > 80 -> Sem Scold / Reduzir Fear; Spoil alto -> Subir Fear (Scold)
+    const highFearState = copilot.normalizeSnapshot({ monster: { main: 'Tiger', sub: 'Tiger', stats: [200, 200, 200, 200, 200, 200], loyalSpoil: 40, loyalFear: 85 } });
+    const highFearCoach = copilot.evaluateWeeklyCoaching(highFearState, copilot.evaluateMonsterCondition(highFearState), 'light');
+    assert.equal(highFearCoach.discipline.shortTag, 'Reduzir Fear');
+    assert.equal(highFearCoach.discipline.zone, 'crit');
+
+    const spoiledState = copilot.normalizeSnapshot({ monster: { main: 'Tiger', sub: 'Tiger', stats: [200, 200, 200, 200, 200, 200], loyalSpoil: 80, loyalFear: 30 } });
+    const spoiledCoach = copilot.evaluateWeeklyCoaching(spoiledState, copilot.evaluateMonsterCondition(spoiledState), 'light');
+    assert.equal(spoiledCoach.discipline.shortTag, 'Subir Fear (Scold)');
+
+    console.log('PASS: copilot.js validado (LI, Prime/Peach, Recuperacao, Gostos, Orcamento, Treinador vs Min-Max, Teto 999, Ciclo de Vida, Estimativas, Condicao e Coaching).');
 }
 
 async function verifyHtmlStatInputs() {

@@ -1403,6 +1403,99 @@
     color: var(--green);
 }
 
+.cop-coaching-bar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.cop-coach-pill {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    min-width: 0;
+}
+
+.cop-coach-pill.is-today {
+    border-color: rgba(245, 185, 66, 0.55);
+    background: var(--gold-dim);
+}
+
+.cop-coach-pill.is-good { border-color: rgba(52, 211, 153, 0.36); }
+.cop-coach-pill.is-warn { border-color: rgba(245, 185, 66, 0.42); }
+.cop-coach-pill.is-crit { border-color: rgba(251, 113, 133, 0.52); }
+.cop-coach-pill.is-info { border-color: rgba(45, 212, 191, 0.36); }
+
+.cop-coach-k {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--dim);
+}
+
+.cop-coach-v {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    line-height: 1.3;
+    color: var(--text);
+}
+
+.cop-coach-v strong {
+    font-weight: 700;
+    color: var(--text);
+}
+
+.cop-coach-v span {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.cop-coach-today {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    font-weight: 800;
+    background: var(--gold);
+    color: var(--bg);
+}
+
+.cop-forecast-details {
+    margin-top: 10px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+}
+
+.cop-forecast-details summary {
+    cursor: pointer;
+    padding: 7px 11px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted);
+    user-select: none;
+}
+
+.cop-forecast-details[open] summary {
+    color: var(--text);
+    border-bottom: 1px solid var(--border);
+}
+
+.cop-forecast-body {
+    padding: 10px 12px;
+}
+
 .cop-forecast-box {
     margin-top: 12px;
     padding: 10px 12px;
@@ -1766,12 +1859,49 @@
     color: var(--muted);
 }
 
+.cop-zone-legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px 10px;
+    margin-top: 7px;
+    font-size: 10px;
+    color: var(--dim);
+}
+
+.cop-zone-legend .is-green { color: var(--green); font-weight: 600; }
+.cop-zone-legend .is-amber { color: var(--gold); font-weight: 600; }
+.cop-zone-legend .is-red { color: var(--red); font-weight: 600; }
+
+.cop-legend-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--muted);
+}
+
+.dot-now,
+.dot-ghost,
+.dot-spoil,
+.dot-fear {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+}
+
+.dot-now { background: var(--green); }
+.dot-ghost { border: 1.5px dashed var(--text); }
+.dot-spoil { background: var(--gold); }
+.dot-fear { background: var(--indigo); }
+
 .cop-minmax-strip b { color: var(--text); }
 
-/* Estado Fisico & Disciplina (Lealdade, Spoil vs Fear, Forma) */
+/* Estado Fisico & Disciplina (HUD Fixo 2x2) */
 
 .cop-bio-section {
-    margin-bottom: 14px;
+    margin-bottom: 12px;
 }
 
 .cop-bio-head {
@@ -1779,8 +1909,8 @@
     justify-content: space-between;
     align-items: center;
     gap: 8px;
-    margin-bottom: 8px;
-    font-size: 11.5px;
+    margin-bottom: 7px;
+    font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -1792,7 +1922,7 @@
     background: var(--bg-elev);
     color: var(--teal);
     font-family: inherit;
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 600;
     padding: 2px 8px;
     border-radius: 999px;
@@ -1805,52 +1935,78 @@
     background: var(--teal-dim);
 }
 
-.cop-bio-grid {
+.cop-hud-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
 }
 
-.cop-bio-card {
-    padding: 9px 10px;
+.cop-hud-tile {
+    padding: 8px 10px;
     border-radius: var(--radius-sm);
     background: var(--bg-elev);
     border: 1px solid var(--border);
     display: flex;
     flex-direction: column;
     gap: 5px;
+    min-width: 0;
 }
 
-.cop-bio-card.is-good { border-color: rgba(52, 211, 153, 0.36); }
-.cop-bio-card.is-warn { border-color: rgba(245, 185, 66, 0.42); }
-.cop-bio-card.is-crit { border-color: rgba(251, 113, 133, 0.5); }
+.cop-hud-tile.is-good { border-color: rgba(52, 211, 153, 0.34); }
+.cop-hud-tile.is-warn { border-color: rgba(245, 185, 66, 0.42); }
+.cop-hud-tile.is-crit { border-color: rgba(251, 113, 133, 0.5); }
+.cop-hud-tile.is-info { border-color: rgba(45, 212, 191, 0.34); }
 
-.cop-bio-card-head {
+.cop-hud-top {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 6px;
 }
 
-.cop-bio-title {
-    font-size: 11.5px;
+.cop-hud-k {
+    font-size: 11px;
     font-weight: 700;
-    color: var(--text);
+    color: var(--muted);
 }
 
-.cop-bio-val {
+.cop-hud-v {
     display: inline-flex;
     align-items: center;
     gap: 4px;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--text);
+    white-space: nowrap;
 }
 
-.cop-bio-subtag {
-    font-size: 10.5px;
+.cop-hud-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    color: var(--dim);
+}
+
+.cop-hud-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     color: var(--muted);
-    font-weight: 600;
+}
+
+.cop-hud-focus-line {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 18px;
+}
+
+.cop-bio-pill.is-info {
+    background: var(--teal-dim);
+    border-color: rgba(45, 212, 191, 0.35);
+    color: var(--teal);
 }
 
 .cop-bio-pill {
@@ -2495,6 +2651,7 @@ body.second-screen-mode.on-copilot-tab .cop-forecast-box { padding: 8px 10px; }
     .cop-main-grid,
     .cop-setup-grid,
     .cop-action-duo,
+    .cop-coaching-bar,
     .cop-drawer-grid,
     .cop-forecast-cols {
         grid-template-columns: minmax(0, 1fr);
@@ -2523,7 +2680,7 @@ body.second-screen-mode.on-copilot-tab .cop-forecast-box { padding: 8px 10px; }
     .dex-var-selects, .unlock-grid, .bio-widgets-grid, .freezer-edit-row { grid-template-columns: 1fr; }
     .compare-grid { grid-template-columns: 1fr; }
     .freezer-edit-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .cop-bio-grid, .cop-bio-guide-grid { grid-template-columns: 1fr; }
+    .cop-bio-guide-grid { grid-template-columns: 1fr; }
     .cop-style-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -2549,11 +2706,15 @@ body.second-screen-mode.on-copilot-tab .cop-forecast-box { padding: 8px 10px; }
     .parent-top-fields { grid-template-columns: 1fr; }
     .verdict-main { flex-direction: column; align-items: flex-start; }
     .strategy-head { flex-wrap: wrap; }
-    .stats-grid, .focus-chips-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stats-grid, .focus-chips-grid, .cop-hud-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .breed-row, .explorer-form-row, .explorer-filters-grid, .dex-detail-layout { grid-template-columns: 1fr; }
     .gains-strip { grid-template-columns: repeat(2, 1fr); }
     .mini-stats-grid, .scenario-stats-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .order-diff-row { grid-template-columns: 56px repeat(6, minmax(0, 1fr)); gap: 3px; }
     .order-pill-item { font-size: 9.5px; padding: 3px 2px; }
     .btn-lg { width: 100%; }
+}
+
+@media (max-width: 520px) {
+    .cop-hud-grid { grid-template-columns: 1fr; }
 }
