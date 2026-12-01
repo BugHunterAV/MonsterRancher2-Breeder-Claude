@@ -123,6 +123,21 @@ def test_http_and_websocket_mock_server() -> None:
             assert frame2 is not None
             msg2 = json.loads(frame2[1].decode("utf-8"))
             assert msg2["monster"]["age"] == age_before + 1
+            assert msg2["monster"]["lifespan"] < msg["monster"]["lifespan"]
+
+            # Avanca varias semanas (4 por vez) e verifica mudanca de lifeStage
+            for _ in range(4):
+                cmd4 = json.dumps({"cmd": "mock_step", "weeks": 4}).encode("utf-8")
+                mask4 = os.urandom(4)
+                masked4 = bytes(cmd4[i] ^ mask4[i % 4] for i in range(len(cmd4)))
+                sock.sendall(bytes([0x81, 0x80 | len(cmd4)]) + mask4 + masked4)
+                frame_n = bridge.ws_read_frame(sock)
+                assert frame_n is not None
+                msg_n = json.loads(frame_n[1].decode("utf-8"))
+
+            assert msg_n["monster"]["age"] == age_before + 17
+            assert msg_n["monster"]["lifeStage"] == 4
+            assert msg_n["monster"]["lifeStageLabel"] == "Prime"
         finally:
             sock.close()
 

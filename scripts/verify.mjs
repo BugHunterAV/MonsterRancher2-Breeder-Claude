@@ -494,7 +494,77 @@ function verifyCopilotEngine() {
     assert.equal(lowLifeEval.metrics.itemLike, 'Fish');
     assert.equal(lowLifeEval.metrics.itemDislike, 'Potato');
 
-    console.log('PASS: copilot.js validado (LI, Prime/Peach, Recuperacao, Gostos, Orcamento, Treinador vs Min-Max, Teto 999 e Cruza 6/6).');
+    // 12. Curvas de Ciclo de Vida (calcLifeStageFromLifespan)
+    // Normal (0): 0..10% Baby(0), 40..55% Prime(4), 55..70% SubPrime(5), 95%+ Twilight(9)
+    assert.equal(copilot.calcLifeStageFromLifespan(290, 300, 0).stage, 0);
+    assert.equal(copilot.calcLifeStageFromLifespan(165, 300, 0).stage, 4);
+    assert.equal(copilot.calcLifeStageFromLifespan(110, 300, 0).stage, 5);
+    assert.equal(copilot.calcLifeStageFromLifespan(10, 300, 0).stage, 9);
+    // Precocious (1): 25..45% Prime(4), LateBloom (2): 55..70% Prime(4), Sustainable (3): 40..65% Prime(4)
+    assert.equal(copilot.calcLifeStageFromLifespan(200, 300, 1).stage, 4);
+    assert.equal(copilot.calcLifeStageFromLifespan(120, 300, 2).stage, 4);
+    assert.equal(copilot.calcLifeStageFromLifespan(150, 300, 3).stage, 4);
+
+    // 13. advanceMockSnapshot atualiza lifespan (incluindo extraWeeksLost), age e lifeStage
+    const demoLowSnap = copilot.buildMockSnapshot('low_budget');
+    const initialStageLow = demoLowSnap.monster.lifeStage;
+    const initialLifeLow = demoLowSnap.monster.lifespan;
+    copilot.advanceMockSnapshot(demoLowSnap, { spoilerMode: 'minmax', goalMode: 'competitive' }, 20);
+    assert.equal(demoLowSnap.monster.age, 92);
+    assert.ok(demoLowSnap.monster.lifespan <= initialLifeLow - 20, 'Lifespan deve diminuir a cada semana no Demo');
+    assert.ok(demoLowSnap.monster.lifeStage > initialStageLow, 'Ciclo de vida deve avancar no Demo ao passar semanas');
+
+    const demoOverSnap = copilot.buildMockSnapshot('post_error_overload');
+    const lifeBeforeOver = demoOverSnap.monster.lifespan;
+    copilot.advanceMockSnapshot(demoOverSnap, { spoilerMode: 'minmax', goalMode: 'competitive' }, 16);
+    assert.ok(demoOverSnap.monster.lifespan < lifeBeforeOver, 'Lifespan deve diminuir no cenario overload');
+    assert.equal(demoOverSnap.monster.lifeStage, 4, 'Zuum Pre-Prime deve atingir Prime apos ~16 semanas');
+
+    // 14. Estimativa de treino (ganho, % falha/trapaca, Swim bug, item reduz falha, motivos e dicas)
+    const primeBaseState = copilot.normalizeSnapshot({
+        monster: { name: 'Tester', main: 'Tiger', sub: 'Tiger', stats: [200, 200, 200, 200, 200, 200], growthRates: [1, 3, 4, 5, 3, 1], lifeStage: 4, fatigue: 10, stress: 5, loyalSpoil: 80, loyalFear: 80 }
+    });
+    const babyBaseState = { ...primeBaseState, lifeStage: 0 };
+    const twilightBaseState = { ...primeBaseState, lifeStage: 9 };
+
+    const primeShoot = copilot.estimateDrillOutcome(primeBaseState, 'Shoot', { spoilerMode: 'minmax' });
+    const babyShoot = copilot.estimateDrillOutcome(babyBaseState, 'Shoot', { spoilerMode: 'minmax' });
+    const twilightShoot = copilot.estimateDrillOutcome(twilightBaseState, 'Shoot', { spoilerMode: 'minmax' });
+    const primeEndure = copilot.estimateDrillOutcome(primeBaseState, 'Endure', { spoilerMode: 'minmax' });
+    const primeMeditate = copilot.estimateDrillOutcome(primeBaseState, 'Meditate', { spoilerMode: 'minmax' });
+
+    assert.ok(primeShoot.primaryGain.max > babyShoot.primaryGain.max, 'Ganho no Prime deve superar estagio Baby');
+    assert.ok(primeShoot.primaryGain.max > twilightShoot.primaryGain.max, 'Ganho no Prime deve superar Crepusculo');
+    assert.ok(primeShoot.primaryGain.max > primeEndure.primaryGain.max, 'Grau A deve render mais que grau E');
+    assert.ok(primeMeditate.primaryGain.max > primeShoot.primaryGain.max, 'Hard Drill deve render ganho primario maior que Light');
+    assert.ok(primeMeditate.secondaryGain && primeMeditate.penaltyDrop, 'Hard Drill deve retornar ganho secundario e penalidade');
+
+    // Swim bug (usa LIF growthRate para DEF)
+    const swimLifA = copilot.normalizeSnapshot({ monster: { main: 'Plant', sub: 'Plant', stats: [200, 200, 200, 200, 200, 200], growthRates: [5, 2, 2, 2, 2, 1], lifeStage: 4 } });
+    const swimDefA = copilot.normalizeSnapshot({ monster: { main: 'Golem', sub: 'Golem', stats: [200, 200, 200, 200, 200, 200], growthRates: [1, 2, 2, 2, 2, 5], lifeStage: 4 } });
+    const swimResLifA = copilot.estimateDrillOutcome(swimLifA, 'Swim');
+    const swimResDefA = copilot.estimateDrillOutcome(swimDefA, 'Swim');
+    assert.ok(swimResLifA.primaryGain.max > swimResDefA.primaryGain.max, 'Swim deve usar grau de LIF para calcular ganho de DEF');
+
+    // Fadiga/estresse altos aumentam falha; Nuts Oil reduz; Lealdade 90+ zera trapaca
+    const tiredState = copilot.normalizeSnapshot({
+        monster: { main: 'Zuum', sub: 'Zuum', stats: [200, 200, 200, 200, 200, 200], fatigue: 60, stress: 32, loyalSpoil: 95, loyalFear: 90, lifeStage: 4 }
+    });
+    const tiredNoItem = copilot.estimateDrillOutcome(tiredState, 'Pull', { itemId: 0, spoilerMode: 'minmax' });
+    const tiredNutsOil = copilot.estimateDrillOutcome(tiredState, 'Pull', { itemId: 23, spoilerMode: 'minmax' });
+    assert.ok(tiredNoItem.failPct > primeShoot.failPct, 'Fadiga/estresse altos devem aumentar chance de falha');
+    assert.ok(tiredNutsOil.itemFailDelta < 0 && tiredNutsOil.failPct < tiredNoItem.failPct, 'Nuts Oil deve reduzir chance de falha');
+    assert.equal(tiredNoItem.cheatPct, 0, 'Lealdade >= 90 deve zerar chance de trapaca');
+    assert.ok(tiredNoItem.reasons.length > 0 && tiredNoItem.tips.length > 0, 'Estimativa deve explicar motivos e dicas');
+
+    // Modo treinador preserva metrics.visible === false e traz todos os 10 drills com forecast
+    const trainerForecastEval = copilot.evaluateCopilot(primeSnap, { spoilerMode: 'trainer', goalMode: 'competitive' });
+    assert.equal(trainerForecastEval.metrics.visible, false);
+    assert.equal(trainerForecastEval.rankedDrills.length, 10, 'rankedDrills deve listar todos os 10 treinos');
+    assert.ok(trainerForecastEval.rankedDrills.every(d => d.forecast && typeof d.forecast.failPct === 'number'));
+    assert.ok(trainerForecastEval.recommendation.forecast, 'Recomendacao deve incluir forecast');
+
+    console.log('PASS: copilot.js validado (LI, Prime/Peach, Recuperacao, Gostos, Orcamento, Treinador vs Min-Max, Teto 999, Ciclo de Vida e Estimativas).');
 }
 
 async function verifyHtmlStatInputs() {

@@ -37,6 +37,42 @@
         { id: 4, key: 'Prodigy', label: 'Prodigio', note: 'Crescimento forte e acelerado.' }
     ];
 
+    // Limites acumulados de vida consumida (elapsedRatio = (initialLifespan - lifespan) / initialLifespan)
+    const LIFE_STAGE_THRESHOLDS = {
+        0: [0.10, 0.20, 0.30, 0.40, 0.55, 0.70, 0.80, 0.90, 0.95, 1.01], // Normal
+        1: [0.05, 0.10, 0.15, 0.25, 0.45, 0.60, 0.75, 0.85, 0.95, 1.01], // Precocious
+        2: [0.10, 0.25, 0.40, 0.55, 0.70, 0.80, 0.85, 0.90, 0.95, 1.01], // LateBloom
+        3: [0.05, 0.15, 0.25, 0.40, 0.65, 0.80, 0.85, 0.90, 0.95, 1.01], // Sustainable
+        4: [0.05, 0.10, 0.20, 0.30, 0.55, 0.70, 0.80, 0.90, 0.95, 1.01]  // Prodigy
+    };
+
+    // Tabelas de ganho base MR2 por estagio (0..9) x grau (0=E .. 4=A)
+    const LIGHT_GAIN_TABLE = {
+        0: [[1, 3], [1, 3], [1, 4], [2, 5], [3, 6]],
+        1: [[1, 4], [2, 5], [3, 6], [4, 7], [6, 9]],
+        2: [[2, 5], [3, 6], [5, 8], [7, 10], [9, 12]],
+        3: [[2, 5], [4, 7], [6, 9], [8, 11], [11, 14]],
+        4: [[4, 7], [6, 9], [8, 11], [11, 14], [13, 16]],
+        5: [[3, 6], [5, 8], [7, 10], [10, 13], [12, 15]],
+        6: [[2, 5], [4, 7], [6, 9], [8, 11], [11, 14]],
+        7: [[2, 5], [3, 6], [5, 8], [7, 10], [9, 12]],
+        8: [[1, 4], [2, 5], [3, 6], [4, 7], [6, 9]],
+        9: [[1, 3], [1, 3], [1, 4], [2, 5], [3, 6]]
+    };
+
+    const HARD_PRIMARY_GAIN_TABLE = {
+        0: [[2, 4], [2, 5], [3, 6], [4, 7], [5, 9]],
+        1: [[2, 5], [3, 7], [5, 9], [6, 11], [9, 13]],
+        2: [[3, 7], [5, 9], [7, 11], [10, 14], [13, 17]],
+        3: [[4, 8], [6, 10], [9, 13], [12, 16], [15, 19]],
+        4: [[6, 10], [9, 13], [12, 16], [15, 19], [18, 22]],
+        5: [[5, 9], [8, 12], [11, 15], [14, 18], [16, 20]],
+        6: [[4, 8], [6, 10], [9, 13], [12, 16], [15, 19]],
+        7: [[3, 7], [5, 9], [7, 11], [10, 14], [13, 17]],
+        8: [[2, 5], [3, 7], [5, 9], [6, 11], [9, 13]],
+        9: [[2, 4], [2, 5], [3, 6], [4, 7], [5, 9]]
+    };
+
     const RANKS = ['E', 'D', 'C', 'B', 'A', 'S'];
 
     const DRILLS = [
@@ -83,6 +119,29 @@
         130: { id: 130, name: 'None', cost: 0, role: 'none', label: 'Nenhum' },
         255: { id: 255, name: 'None', cost: 0, role: 'none', label: 'Nenhum' }
     };
+
+    function calcLifeStageFromLifespan(lifespan, initialLifespan, lifeType = 0) {
+        const init = Math.max(1, Number(initialLifespan) || 300);
+        const rem = Math.max(0, Number(lifespan) || 0);
+        const elapsedRatio = Math.max(0, Math.min(1, (init - rem) / init));
+        const thresholds = LIFE_STAGE_THRESHOLDS[lifeType] || LIFE_STAGE_THRESHOLDS[0];
+        let stage = 9;
+        for (let i = 0; i < thresholds.length; i++) {
+            if (thresholds[i] > elapsedRatio) {
+                stage = i;
+                break;
+            }
+        }
+        const weeksToNextStage = stage < 9
+            ? Math.max(1, Math.ceil(rem - init * (1 - thresholds[stage])))
+            : rem;
+        return {
+            stage,
+            stageInfo: LIFE_STAGES[stage] || LIFE_STAGES[4],
+            elapsedPct: Math.round(elapsedRatio * 100),
+            weeksToNextStage
+        };
+    }
 
     function calcLifespanIndex(fatigue, stress) {
         const f = Math.max(0, Math.floor(Number(fatigue) || 0));
@@ -145,10 +204,12 @@
             fatigue: Math.max(0, Math.floor(Number(m.fatigue ?? 0) || 0)),
             stress: Math.floor(Number(m.stress ?? 0) || 0),
             fame: Math.max(0, Math.floor(Number(m.fame ?? 0) || 0)),
+            natureMod: Math.floor(Number(m.natureMod ?? 0) || 0),
             form: Math.floor(Number(m.form ?? 0) || 0),
             loyalSpoil: Math.max(0, Math.floor(Number(m.loyalSpoil ?? 50) || 0)),
             loyalFear: Math.max(0, Math.floor(Number(m.loyalFear ?? 30) || 0)),
             growthRates,
+            trainBoost: Math.max(0, Math.floor(Number(m.trainBoost ?? 0) || 0)),
             usedPeachGold: Boolean(m.usedPeachGold),
             usedPeachSilver: Boolean(m.usedPeachSilver),
             itemUsed: Boolean(m.itemUsed),
@@ -170,10 +231,9 @@
         };
     }
 
-    function simulateActionOutcome(state, itemId, actionType) {
+    function applyWeeklyItemPreDrill(state, itemId) {
         let f = Math.max(0, Number(state.fatigue) || 0);
         let s = Math.max(0, Number(state.stress) || 0);
-        const passiveRed = Math.min(6, (state.geminiPotsCount || 0) * 3);
         const effItem = state.itemUsed ? 0 : (Number(itemId) || 0);
 
         if (effItem === 23) {
@@ -196,6 +256,16 @@
         if (effItem > 0 && effItem !== 5 && state.itemDislike === effItem) {
             s += 20;
         }
+
+        return { effItem, fatigue: f, stress: s };
+    }
+
+    function simulateActionOutcome(state, itemId, actionType) {
+        const pre = applyWeeklyItemPreDrill(state, itemId);
+        let f = pre.fatigue;
+        let s = pre.stress;
+        const passiveRed = Math.min(6, (state.geminiPotsCount || 0) * 3);
+        const effItem = pre.effItem;
 
         if (actionType === 'hard') {
             f += 15;
@@ -225,6 +295,264 @@
             extraWeeksLost: idxInfo.extraWeeksLost,
             zone: idxInfo.zone,
             zoneLabel: idxInfo.zoneLabel
+        };
+    }
+
+    function calcFailAndCheat(f, s, drill, state, loyalty) {
+        const motiv = Number(state.motivation?.[drill.motivKey] ?? 50);
+        const lifeStage = Math.max(0, Math.min(9, Math.floor(Number(state.lifeStage ?? 4) || 0)));
+
+        let fail = drill.type === 'hard' ? 6 : 2;
+        fail += f <= 25 ? 0 : (f <= 45 ? (f - 25) * 0.45 : (f <= 70 ? 9 + (f - 45) * 1.1 : 36.5 + (f - 70) * 1.4));
+        fail += s <= 20 ? 0 : (s <= 45 ? (s - 20) * 0.5 : 12.5 + (s - 45) * 0.9);
+        fail += loyalty >= 85 ? -3 : (loyalty >= 50 ? (85 - loyalty) * 0.25 : 9 + (50 - loyalty) * 0.45);
+        fail += motiv < 40 ? (40 - motiv) * 0.25 : (motiv >= 70 ? -(motiv - 70) * 0.15 : 0);
+        fail += lifeStage === 9 ? 14 : (lifeStage === 8 ? 6 : (lifeStage === 0 ? 3 : 0));
+        fail += (state.form <= -30 || state.form >= 35) ? 4 : 0;
+        const failPct = Math.max(0, Math.min(95, Math.round(fail)));
+
+        let cheatPct = 0;
+        if (loyalty < 90) {
+            const spoilGap = Math.max(0, (state.loyalSpoil || 0) - (state.loyalFear || 0) - 20);
+            const cheatRaw = (
+                Math.max(0, (90 - loyalty) * 0.2)
+                + spoilGap * 0.28
+                + (motiv < 35 ? (35 - motiv) * 0.15 : 0)
+                + ((state.natureMod || 0) < -30 ? 3 : 0)
+            ) * (drill.type === 'hard' ? 1.2 : 1.0);
+            cheatPct = Math.max(0, Math.min(45, Math.round(cheatRaw)));
+        }
+        if (failPct + cheatPct > 95) {
+            cheatPct = Math.max(0, 95 - failPct);
+        }
+
+        const greatRaw = 5
+            + Math.max(0, (motiv - 50) * 0.35)
+            + Math.max(0, (loyalty - 50) * 0.22)
+            - f * 0.22
+            - s * 0.25
+            + ((lifeStage === 4 || lifeStage === 5) ? 4 : 0);
+        const greatPct = Math.max(0, Math.min(45, 100 - failPct - cheatPct, Math.round(greatRaw)));
+        const successPct = Math.max(0, 100 - failPct - cheatPct - greatPct);
+        const totalRiskPct = Math.min(95, failPct + cheatPct);
+        const riskLevel = totalRiskPct >= 25 ? 'high' : (totalRiskPct >= 11 ? 'medium' : 'low');
+
+        return { failPct, cheatPct, greatPct, successPct, totalRiskPct, riskLevel, motiv };
+    }
+
+    function estimateDrillOutcome(state, drill, options = {}) {
+        const drillObj = typeof drill === 'string' ? DRILLS.find(d => d.id === drill) : drill;
+        if (!drillObj || !state) return null;
+
+        const spoilerMode = options.spoilerMode === 'minmax' ? 'minmax' : 'trainer';
+        const itemId = Number(options.itemId) || 0;
+        const lifeStage = Math.max(0, Math.min(9, Math.floor(Number(state.lifeStage ?? 4) || 0)));
+        const stageInfo = LIFE_STAGES[lifeStage] || LIFE_STAGES[4];
+        const loyalty = Math.max(0, Math.min(100, Math.round(((state.loyalSpoil || 0) + (state.loyalFear || 0)) / 2)));
+
+        const pGainRate = state.growthRates[drillObj.primary] || 1;
+        const sGainRate = drillObj.secondary !== null ? (state.growthRates[drillObj.secondary] || 1) : 0;
+        const effectivePrimaryGain = drillObj.swimBug ? (state.growthRates[0] || 1) : pGainRate;
+        const effectiveSecondaryGain = drillObj.swimBug ? (state.growthRates[5] || 1) : sGainRate;
+
+        const table = drillObj.type === 'hard' ? HARD_PRIMARY_GAIN_TABLE : LIGHT_GAIN_TABLE;
+        const [baseMin, baseMax] = table[lifeStage][Math.max(0, Math.min(4, effectivePrimaryGain - 1))];
+        const loyalBonusMax = loyalty >= 75 ? 1 : 0;
+        const boostMin = (state.trainBoost || 0) > 0 ? 1 : 0;
+        const boostMax = (state.trainBoost || 0) > 0 ? 2 : 0;
+
+        const min = baseMin + boostMin;
+        const max = baseMax + boostMax + loyalBonusMax;
+        const greatMin = Math.round(min * 1.45);
+        const greatMax = Math.round(max * 1.5);
+
+        const room = Math.max(0, STAT_CAP - (state.stats[drillObj.primary] || 1));
+        const effectiveMin = Math.min(room, min);
+        const effectiveMax = Math.min(room, max);
+        const willCap = room > 0 && max >= room;
+        const isCapped = room === 0;
+
+        let secondaryGain = null;
+        if (drillObj.secondary !== null) {
+            const secRaw = LIGHT_GAIN_TABLE[lifeStage][Math.max(0, Math.min(4, effectiveSecondaryGain - 1))];
+            const secMin = Math.max(1, Math.round(secRaw[0] * 0.35));
+            const secMax = Math.max(secMin + 1, Math.round(secRaw[1] * 0.45));
+            const secRoom = Math.max(0, STAT_CAP - (state.stats[drillObj.secondary] || 1));
+            secondaryGain = {
+                statIndex: drillObj.secondary,
+                statAbbr: STAT_ABBR[drillObj.secondary],
+                grade: GAIN_TO_GRADE[effectiveSecondaryGain] || 'C',
+                min: secMin,
+                max: secMax,
+                effectiveMin: Math.min(secRoom, secMin),
+                effectiveMax: Math.min(secRoom, secMax),
+                isCapped: secRoom === 0
+            };
+        }
+
+        const penaltyDrop = drillObj.penalty !== null
+            ? { min: 2, max: 5, statIndex: drillObj.penalty, statAbbr: STAT_ABBR[drillObj.penalty] }
+            : null;
+
+        const pre = applyWeeklyItemPreDrill(state, itemId);
+        const baselinePre = applyWeeklyItemPreDrill(state, 0);
+        const probs = calcFailAndCheat(pre.fatigue, pre.stress, drillObj, state, loyalty);
+        const baselineProbs = calcFailAndCheat(baselinePre.fatigue, baselinePre.stress, drillObj, state, loyalty);
+        const itemFailDelta = probs.failPct - baselineProbs.failPct;
+
+        const reasons = [];
+        const gradeLabel = GAIN_TO_GRADE[effectivePrimaryGain] || 'C';
+        if (lifeStage === 4 || lifeStage === 5) {
+            reasons.push({ impact: 'pos', label: `Fase ${stageInfo.label}`, detail: 'Multiplicador maximo de ganho semanal.' });
+        } else if (lifeStage >= 6) {
+            reasons.push({ impact: 'neg', label: `Fase ${stageInfo.label}`, detail: 'Ganhos naturais reduzidos pelo declinio.' });
+        } else {
+            reasons.push({ impact: 'neutral', label: `Fase ${stageInfo.label}`, detail: 'Ganhos ainda subindo ate chegar no Prime.' });
+        }
+
+        if (effectivePrimaryGain >= 4) {
+            reasons.push({ impact: 'pos', label: `Potencial ${gradeLabel} em ${STAT_ABBR[drillObj.primary]}`, detail: 'Aptidao genetica alta multiplica o ganho.' });
+        } else if (effectivePrimaryGain <= 2) {
+            reasons.push({ impact: 'neg', label: `Potencial ${gradeLabel} em ${STAT_ABBR[drillObj.primary]}`, detail: 'Aptidao baixa limita os pontos por semana.' });
+        }
+
+        if (drillObj.swimBug) {
+            reasons.push({
+                impact: effectivePrimaryGain >= 4 ? 'pos' : 'neutral',
+                label: 'Regra Swim (LIF -> DEF)',
+                detail: `No MR2, Swim usa o grau de LIF (${gradeLabel}) para calcular DEF.`
+            });
+        }
+
+        if (isCapped) {
+            reasons.push({ impact: 'neg', label: 'Stat ja em 999', detail: `${STAT_ABBR[drillObj.primary]} atingiu o teto e nao sobe mais.` });
+        } else if (willCap) {
+            reasons.push({ impact: 'neutral', label: 'Perto do teto 999', detail: `Faltam apenas ${room} pts para travar em 999.` });
+        }
+
+        if (pre.fatigue > 25 || pre.stress > 20) {
+            reasons.push({
+                impact: 'neg',
+                label: pre.fatigue > 45 || pre.stress > 35 ? 'Cansaco / tensao altos' : 'Cansaco acumulado',
+                detail: spoilerMode === 'minmax'
+                    ? `Pre-treino: Fadiga ${pre.fatigue}, Estresse ${pre.stress} elevam falha para ${probs.failPct}%.`
+                    : 'Fadiga ou tensao acumuladas aumentam a chance de erro no treino.'
+            });
+        } else {
+            reasons.push({
+                impact: 'pos',
+                label: 'Energia limpa',
+                detail: spoilerMode === 'minmax'
+                    ? `Pre-treino: Fadiga ${pre.fatigue}, Estresse ${pre.stress} mantem risco baixo.`
+                    : 'Monstro descansado garante boa execucao e menos falhas.'
+            });
+        }
+
+        if (loyalty >= 80) {
+            reasons.push({
+                impact: 'pos',
+                label: 'Lealdade alta',
+                detail: spoilerMode === 'minmax'
+                    ? `Lealdade ~${loyalty} reduz falha e libera bonus +1 / Great.`
+                    : 'Obediencia alta reduz falhas e evita trapacas.'
+            });
+        } else if (loyalty < 55) {
+            reasons.push({
+                impact: 'neg',
+                label: 'Lealdade baixa',
+                detail: spoilerMode === 'minmax'
+                    ? `Lealdade ~${loyalty} eleva risco de falha e trapaca.`
+                    : 'Falta confianca/disciplina, elevando erros e preguica.'
+            });
+        }
+
+        if (probs.motiv < 40) {
+            reasons.push({ impact: 'neg', label: 'Baixa motivacao no drill', detail: 'Monstro pouco empolgado para este exercicio.' });
+        } else if (probs.motiv >= 70) {
+            reasons.push({ impact: 'pos', label: 'Alta motivacao no drill', detail: 'Aumenta a chance de Great Success.' });
+        }
+
+        if (state.form <= -30 || state.form >= 35) {
+            reasons.push({ impact: 'neg', label: 'Forma fora do ideal', detail: 'Peso extremo adiciona pequeno risco extra de falha.' });
+        }
+
+        const tips = [];
+        if (pre.effItem > 0 && itemFailDelta <= -3) {
+            const itemName = ITEM_CATALOG[pre.effItem]?.label || `Item #${pre.effItem}`;
+            tips.push(`Usar ${itemName} reduz o risco de falha em ${Math.abs(itemFailDelta)}% (de ${baselineProbs.failPct}% para ${probs.failPct}%).`);
+        } else if (pre.effItem === 0 && !state.itemUsed) {
+            let bestAlt = null;
+            for (const candId of [23, 18, 8]) {
+                if (state.itemDislike === candId) continue;
+                const candPre = applyWeeklyItemPreDrill(state, candId);
+                const candProbs = calcFailAndCheat(candPre.fatigue, candPre.stress, drillObj, state, loyalty);
+                const drop = probs.failPct - candProbs.failPct;
+                if (drop >= 4 && (!bestAlt || drop > bestAlt.drop)) {
+                    bestAlt = { name: ITEM_CATALOG[candId]?.label || `Item #${candId}`, failPct: candProbs.failPct, drop };
+                }
+            }
+            if (bestAlt) {
+                tips.push(`${bestAlt.name} antes do treino derrubaria a falha para ~${bestAlt.failPct}% (-${bestAlt.drop}%).`);
+            }
+        }
+
+        if (probs.totalRiskPct >= 25) {
+            tips.push('Risco elevado: fazer Rest esta semana zera a fadiga acumulada e recupera a seguranca.');
+        }
+        if (probs.cheatPct >= 5) {
+            tips.push(
+                spoilerMode === 'minmax'
+                    ? `Lealdade 90+ zera trapacas (atual ~${loyalty}). Se ele enrolar, de bronca (Scold) para conter Spoil (${state.loyalSpoil}) vs Fear (${state.loyalFear}).`
+                    : 'Subir lealdade zera trapacas; se o monstro enrolar ou falhar, de bronca (Scold) para equilibrar mimo.'
+            );
+        } else if (loyalty < 75) {
+            tips.push('Elevar Lealdade (elogios nos acertos + bronca nos erros) reduz falhas e da bonus no ganho.');
+        }
+        if (probs.motiv < 45) {
+            tips.push('Alternar treinos ou esperar o monstro pedir este drill aumenta a chance de Great Success.');
+        }
+        if (drillObj.type === 'hard' && probs.failPct >= 12) {
+            tips.push('Se quiser seguranca maxima, um Light Drill tem menor chance de falha e zero perda de stat.');
+        }
+        if (lifeStage <= 3) {
+            tips.push('Ao entrar no estagio Prime (auge), os ganhos desse treino sobem para o maximo da especie.');
+        } else if ((lifeStage === 4 || lifeStage === 5) && !state.usedPeachGold) {
+            tips.push('Use Golden Peach no Prime para estender +50 semanas mantendo essa faixa maxima de ganho.');
+        }
+        if (state.form <= -25 || state.form >= 25) {
+            tips.push(state.form <= -25 ? 'Peso muito baixo: reforce comida nutritiva (Meat/Fish) para estabilizar o treino.' : 'Peso alto: maneire em doces para evitar queda de rendimento.');
+        }
+
+        return {
+            drillId: drillObj.id,
+            drillName: drillObj.name,
+            drillType: drillObj.type,
+            itemId: pre.effItem,
+            primaryGain: {
+                statIndex: drillObj.primary,
+                statAbbr: STAT_ABBR[drillObj.primary],
+                grade: gradeLabel,
+                min,
+                max,
+                effectiveMin,
+                effectiveMax,
+                greatMin,
+                greatMax,
+                willCap,
+                isCapped
+            },
+            secondaryGain,
+            penaltyDrop,
+            failPct: probs.failPct,
+            cheatPct: probs.cheatPct,
+            greatPct: probs.greatPct,
+            successPct: probs.successPct,
+            totalRiskPct: probs.totalRiskPct,
+            riskLevel: probs.riskLevel,
+            baselineFailPct: baselineProbs.failPct,
+            itemFailDelta,
+            reasons: reasons.slice(0, 5),
+            tips: tips.slice(0, 4)
         };
     }
 
@@ -289,7 +617,7 @@
         };
     }
 
-    function rankDrills(state, allowedType, priorityStats, alignmentInfo) {
+    function rankDrills(state, allowedType, priorityStats, alignmentInfo, spoilerMode = 'trainer', itemByType = null) {
         const priSet = new Set(priorityStats);
         const neededMap = new Map();
         if (alignmentInfo) {
@@ -368,6 +696,9 @@
                 score += (motiv - 50) * 0.15;
             }
 
+            const itemId = itemByType ? (Number(itemByType[drill.type]) || 0) : 0;
+            const forecast = estimateDrillOutcome(state, drill, { itemId, spoilerMode });
+
             return {
                 ...drill,
                 isCapped,
@@ -376,7 +707,8 @@
                 secondaryAbbr: drill.secondary !== null ? STAT_ABBR[drill.secondary] : null,
                 penaltyAbbr: drill.penalty !== null ? STAT_ABBR[drill.penalty] : null,
                 primaryGrade: GAIN_TO_GRADE[effectivePrimaryGain] || 'C',
-                motivation: Number(state.motivation[drill.motivKey] || 50)
+                motivation: Number(state.motivation[drill.motivKey] || 50),
+                forecast
             };
         }).sort((a, b) => b.score - a.score);
     }
@@ -453,7 +785,7 @@
             const stepAlign = options.goalMode === 'breeding'
                 ? evaluateBreedingAlignment(cursor, options.breedingTarget)
                 : null;
-            const stepRanked = rankDrills(cursor, 'both', stepPriority, stepAlign);
+            const stepRanked = rankDrills(cursor, 'both', stepPriority, stepAlign, spoilerMode);
 
             let chosenItem;
             let chosenAct = step === 0 ? firstAction : null;
@@ -495,20 +827,38 @@
                 }
             }
 
-            if (chosenAct === 'hard' && chosenDrill) {
+            let gainSummary = '';
+            let failPct = null;
+            let riskLevel = 'low';
+
+            if ((chosenAct === 'hard' || chosenAct === 'light') && chosenDrill) {
                 drillId = chosenDrill.id;
-                drillLabel = `Hard: ${chosenDrill.name} (+${chosenDrill.primaryAbbr})`;
-                cursor.stats[chosenDrill.primary] = Math.min(STAT_CAP, cursor.stats[chosenDrill.primary] + 14);
-                if (chosenDrill.secondary !== null) {
-                    cursor.stats[chosenDrill.secondary] = Math.min(STAT_CAP, cursor.stats[chosenDrill.secondary] + 4);
+                drillLabel = `${chosenAct === 'hard' ? 'Hard' : 'Light'}: ${chosenDrill.name} (+${chosenDrill.primaryAbbr})`;
+                const f = estimateDrillOutcome(cursor, chosenDrill, {
+                    itemId: chosenItem.itemId || 0,
+                    spoilerMode
+                });
+                if (f) {
+                    failPct = f.failPct;
+                    riskLevel = f.riskLevel;
+                    if (f.primaryGain.isCapped) {
+                        gainSummary = 'MAX 999';
+                    } else if (f.primaryGain.effectiveMin === f.primaryGain.effectiveMax) {
+                        gainSummary = `+${f.primaryGain.effectiveMin} ${f.primaryGain.statAbbr}`;
+                    } else {
+                        gainSummary = `+${f.primaryGain.effectiveMin}-${f.primaryGain.effectiveMax} ${f.primaryGain.statAbbr}`;
+                    }
+                    const pMid = Math.round((f.primaryGain.effectiveMin + f.primaryGain.effectiveMax) / 2);
+                    cursor.stats[chosenDrill.primary] = Math.min(STAT_CAP, cursor.stats[chosenDrill.primary] + pMid);
+                    if (chosenDrill.secondary !== null && f.secondaryGain) {
+                        const sMid = Math.round((f.secondaryGain.effectiveMin + f.secondaryGain.effectiveMax) / 2);
+                        cursor.stats[chosenDrill.secondary] = Math.min(STAT_CAP, cursor.stats[chosenDrill.secondary] + sMid);
+                    }
+                    if (chosenDrill.penalty !== null && f.penaltyDrop) {
+                        const penMid = Math.round((f.penaltyDrop.min + f.penaltyDrop.max) / 2);
+                        cursor.stats[chosenDrill.penalty] = Math.max(1, cursor.stats[chosenDrill.penalty] - penMid);
+                    }
                 }
-                if (chosenDrill.penalty !== null) {
-                    cursor.stats[chosenDrill.penalty] = Math.max(1, cursor.stats[chosenDrill.penalty] - 4);
-                }
-            } else if (chosenAct === 'light' && chosenDrill) {
-                drillId = chosenDrill.id;
-                drillLabel = `Light: ${chosenDrill.name} (+${chosenDrill.primaryAbbr})`;
-                cursor.stats[chosenDrill.primary] = Math.min(STAT_CAP, cursor.stats[chosenDrill.primary] + 8);
             } else if (chosenAct === 'rest') {
                 drillId = 'rest';
                 drillLabel = 'Rest (Recuperacao)';
@@ -531,12 +881,19 @@
                 drillId,
                 actionLabel: drillLabel,
                 actionType: chosenAct,
+                gainSummary,
+                failPct,
+                riskLevel,
                 afterZone: sim.zone,
                 afterLI: spoilerMode === 'minmax' ? sim.li : null
             });
 
             cursor.fatigue = sim.fatigue;
             cursor.stress = sim.stress;
+            cursor.lifespan = Math.max(1, cursor.lifespan - 1 - (sim.extraWeeksLost || 0));
+            const nextStageMeta = calcLifeStageFromLifespan(cursor.lifespan, cursor.initialLifespan, cursor.lifeType);
+            cursor.lifeStage = nextStageMeta.stage;
+            cursor.lifeStageInfo = nextStageMeta.stageInfo;
             if (chosenItem.cost > 0) cursor.money = Math.max(0, cursor.money - chosenItem.cost);
         }
         return weeks;
@@ -699,7 +1056,18 @@
         }
 
         // 5. Decisao Nao-Linear Estilo GPS
-        const rankedAll = rankDrills(state, 'both', priorityStats, alignmentInfo);
+        const lightBestItem = chooseBestWeeklyItem(state, 'light');
+        const hardBestItem = chooseBestWeeklyItem(state, 'hard');
+        const restBestItem = chooseBestWeeklyItem(state, 'rest');
+
+        const rankedAll = rankDrills(
+            state,
+            'both',
+            priorityStats,
+            alignmentInfo,
+            spoilerMode,
+            { light: lightBestItem.itemId || 0, hard: hardBestItem.itemId || 0 }
+        );
         const topHard = rankedAll.find(d => d.type === 'hard' && !d.isCapped) || null;
         const topLight = rankedAll.find(d => d.type === 'light' && !d.isCapped) || rankedAll[0];
 
@@ -712,10 +1080,6 @@
                 message: 'No MR2, o drill Swim inverte os ganhos de LIF e DEF internamente. O calculo do Copiloto ja considera isso.'
             });
         }
-
-        const lightBestItem = chooseBestWeeklyItem(state, 'light');
-        const hardBestItem = chooseBestWeeklyItem(state, 'hard');
-        const restBestItem = chooseBestWeeklyItem(state, 'rest');
 
         let mode = 'train';
         let severity = 'safe';
@@ -829,6 +1193,33 @@
             actionType === 'freeze' ? 'rest' : actionType
         );
 
+        let recForecast = null;
+        if (recommendedDrill && (actionType === 'hard' || actionType === 'light')) {
+            recForecast = estimateDrillOutcome(state, recommendedDrill, {
+                itemId: chosenItem.itemId || 0,
+                spoilerMode
+            });
+        } else if (actionType === 'rest') {
+            const refDrill = topLight || DRILLS[0];
+            const beforeRest = estimateDrillOutcome(state, refDrill, { itemId: 0, spoilerMode });
+            const afterRestState = {
+                ...state,
+                fatigue: afterOutcome.fatigue,
+                stress: afterOutcome.stress
+            };
+            const afterRest = estimateDrillOutcome(afterRestState, refDrill, { itemId: 0, spoilerMode });
+            recForecast = {
+                isRecovery: true,
+                drillName: refDrill.name,
+                beforeFailPct: beforeRest ? beforeRest.failPct : 0,
+                afterFailPct: afterRest ? afterRest.failPct : 0,
+                riskDrop: Math.max(0, (beforeRest?.failPct || 0) - (afterRest?.failPct || 0)),
+                afterZone: afterOutcome.zone
+            };
+        }
+
+        const lifeMeta = calcLifeStageFromLifespan(state.lifespan, state.initialLifespan, state.lifeType);
+
         // Visibilidade condicionada ao modo Treinador vs Min-Max
         const trainerStatusLabel = currentLI.zone === 'critical'
             ? 'Esgotado — Risco de Vida'
@@ -846,6 +1237,8 @@
                 initialLifespan: state.initialLifespan,
                 lifeStage: `${state.lifeStageInfo.label} (${state.lifeStage})`,
                 lifeType: state.lifeTypeInfo.label,
+                weeksToNextStage: lifeMeta.weeksToNextStage,
+                lifeProgressPct: lifeMeta.elapsedPct,
                 itemLike: ITEM_CATALOG[state.itemLike]?.label || ITEM_CATALOG[state.itemLike]?.name || 'Nenhum',
                 itemDislike: ITEM_CATALOG[state.itemDislike]?.label || ITEM_CATALOG[state.itemDislike]?.name || 'Nenhum',
                 form: state.form,
@@ -879,11 +1272,12 @@
                 itemOwned: Boolean(chosenItem.owned),
                 itemCost: chosenItem.cost || 0,
                 actionType,
-                drill: recommendedDrill
+                drill: recommendedDrill,
+                forecast: recForecast
             },
             afterOutcome,
             priorityStats: priorityStats.map(idx => ({ index: idx, abbr: STAT_ABBR[idx], name: STAT_NAMES[idx], grade: GAIN_TO_GRADE[state.growthRates[idx]] })),
-            rankedDrills: rankedAll.slice(0, 6),
+            rankedDrills: rankedAll,
             alignment: alignmentInfo,
             alerts,
             projection,
@@ -907,7 +1301,7 @@
             source: 'mock',
             game: {
                 money: 18400,
-                week: 128,
+                week: 184,
                 inventory: [
                     { slot: 0, id: 7, name: "Gemini's Pot" },
                     { slot: 1, id: 23, name: 'Nuts Oil' },
@@ -920,9 +1314,9 @@
                 name: 'Collie',
                 main: 'Tiger',
                 sub: 'Suezo',
-                age: 128,
+                age: 184,
                 stats: [265, 210, 415, 560, 435, 165],
-                lifespan: 192,
+                lifespan: 136,
                 initialLifespan: 320,
                 fatigue: 22,
                 stress: 12,
@@ -944,12 +1338,13 @@
 
         if (scenarioId === 'stat_capped_999') {
             base.game.money = 24000;
+            base.game.week = 180;
             base.monster = {
                 ...base.monster,
                 name: 'ApexTiger',
                 main: 'Tiger',
                 sub: 'Suezo',
-                age: 168,
+                age: 180,
                 stats: [420, 310, 999, 999, 992, 260],
                 lifespan: 140,
                 initialLifespan: 320,
@@ -962,15 +1357,16 @@
             };
         } else if (scenarioId === 'post_error_overload') {
             base.game.money = 6200;
+            base.game.week = 126;
             base.game.inventory = [{ slot: 0, id: 18, name: 'Mint Leaf' }, { slot: 1, id: 23, name: 'Nuts Oil' }];
             base.monster = {
                 ...base.monster,
                 name: 'Rex',
                 main: 'Zuum',
                 sub: 'Zuum',
-                age: 96,
+                age: 126,
                 stats: [280, 310, 175, 290, 260, 240],
-                lifespan: 210,
+                lifespan: 224,
                 initialLifespan: 350,
                 fatigue: 58,
                 stress: 31,
@@ -981,15 +1377,16 @@
             };
         } else if (scenarioId === 'hates_tablets') {
             base.game.money = 12400;
+            base.game.week = 175;
             base.game.inventory = [{ slot: 0, id: 23, name: 'Nuts Oil' }, { slot: 1, id: 18, name: 'Mint Leaf' }];
             base.monster = {
                 ...base.monster,
                 name: 'Pudding',
                 main: 'Mocchi',
                 sub: 'Plant',
-                age: 112,
+                age: 175,
                 stats: [340, 230, 290, 390, 360, 270],
-                lifespan: 250,
+                lifespan: 215,
                 initialLifespan: 390,
                 fatigue: 28,
                 stress: 16,
@@ -1000,15 +1397,16 @@
             };
         } else if (scenarioId === 'low_budget') {
             base.game.money = 320;
+            base.game.week = 72;
             base.game.inventory = [];
             base.monster = {
                 ...base.monster,
                 name: 'Breeze',
                 main: 'Hare',
                 sub: 'Hare',
-                age: 36,
+                age: 72,
                 stats: [125, 220, 80, 175, 240, 70],
-                lifespan: 264,
+                lifespan: 228,
                 initialLifespan: 300,
                 fatigue: 12,
                 stress: 7,
@@ -1019,14 +1417,15 @@
             };
         } else if (scenarioId === 'breeding_align') {
             base.game.money = 14000;
+            base.game.week = 110;
             base.monster = {
                 ...base.monster,
                 name: 'DainaBase',
                 main: 'Pixie',
                 sub: 'Dragon',
-                age: 140,
+                age: 110,
                 stats: [210, 260, 520, 310, 395, 175],
-                lifespan: 130,
+                lifespan: 170,
                 initialLifespan: 280,
                 fatigue: 18,
                 stress: 10,
@@ -1040,19 +1439,77 @@
         return base;
     }
 
+    function advanceMockSnapshot(snap, options = {}, weeks = 1) {
+        if (!snap || !snap.monster) return snap;
+        const steps = Math.max(1, Math.min(24, Math.floor(Number(weeks) || 1)));
+        const m = snap.monster;
+
+        for (let i = 0; i < steps; i++) {
+            const evalNow = evaluateCopilot(snap, options);
+            const simAct = evalNow?.recommendation?.actionType || 'light';
+            const simItem = evalNow?.recommendation?.itemId || 0;
+            const itemCost = evalNow?.recommendation?.itemCost || 0;
+            const norm = normalizeSnapshot(snap);
+            const next = simulateActionOutcome(norm, simItem, simAct === 'freeze' ? 'rest' : simAct);
+
+            m.age = (m.age || 0) + 1;
+            m.lifespan = Math.max(1, (m.lifespan || 100) - 1 - (next.extraWeeksLost || 0));
+            const stageMeta = calcLifeStageFromLifespan(m.lifespan, m.initialLifespan, m.lifeType);
+            m.lifeStage = stageMeta.stage;
+            m.fatigue = next.fatigue;
+            m.stress = next.stress;
+
+            if ((simAct === 'hard' || simAct === 'light') && evalNow?.recommendation?.drill) {
+                const drill = evalNow.recommendation.drill;
+                const f = evalNow.recommendation.forecast || estimateDrillOutcome(norm, drill, {
+                    itemId: simItem,
+                    spoilerMode: options.spoilerMode || 'trainer'
+                });
+                const pMid = f
+                    ? Math.round((f.primaryGain.effectiveMin + f.primaryGain.effectiveMax) / 2)
+                    : (simAct === 'hard' ? 14 : 8);
+                m.stats[drill.primary] = Math.min(STAT_CAP, (m.stats[drill.primary] || 100) + pMid);
+                if (drill.secondary !== null) {
+                    const sMid = f?.secondaryGain
+                        ? Math.round((f.secondaryGain.effectiveMin + f.secondaryGain.effectiveMax) / 2)
+                        : 4;
+                    m.stats[drill.secondary] = Math.min(STAT_CAP, (m.stats[drill.secondary] || 100) + sMid);
+                }
+                if (drill.penalty !== null) {
+                    const penMid = f?.penaltyDrop
+                        ? Math.round((f.penaltyDrop.min + f.penaltyDrop.max) / 2)
+                        : 4;
+                    m.stats[drill.penalty] = Math.max(1, (m.stats[drill.penalty] || 100) - penMid);
+                }
+            }
+
+            if (snap.game) {
+                snap.game.week = (snap.game.week || 0) + 1;
+                if (itemCost > 0) {
+                    snap.game.money = Math.max(0, (snap.game.money || 0) - itemCost);
+                }
+            }
+        }
+        return snap;
+    }
+
     const COPILOT_EXPORTS = {
         LIFE_STAGES,
         LIFE_TYPES,
+        LIFE_STAGE_THRESHOLDS,
         RANKS,
         DRILLS,
         ITEM_CATALOG,
+        calcLifeStageFromLifespan,
         calcLifespanIndex,
         normalizeSnapshot,
         simulateActionOutcome,
+        estimateDrillOutcome,
         evaluateBreedingAlignment,
         evaluateCopilot,
         getMockScenarios,
-        buildMockSnapshot
+        buildMockSnapshot,
+        advanceMockSnapshot
     };
 
     if (typeof module !== 'undefined' && module.exports) {

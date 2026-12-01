@@ -646,15 +646,35 @@ class WindowsProcessReader:
 
 # ==================== MODO MOCK (PARA TESTES SEM JOGO) ====================
 
+LIFE_STAGE_THRESHOLDS = {
+    0: [0.10, 0.20, 0.30, 0.40, 0.55, 0.70, 0.80, 0.90, 0.95, 1.01],  # Normal
+    1: [0.05, 0.10, 0.15, 0.25, 0.45, 0.60, 0.75, 0.85, 0.95, 1.01],  # Precocious
+    2: [0.10, 0.25, 0.40, 0.55, 0.70, 0.80, 0.85, 0.90, 0.95, 1.01],  # LateBloom
+    3: [0.05, 0.15, 0.25, 0.40, 0.65, 0.80, 0.85, 0.90, 0.95, 1.01],  # Sustainable
+    4: [0.05, 0.10, 0.20, 0.30, 0.55, 0.70, 0.80, 0.90, 0.95, 1.01],  # Prodigy
+}
+
+
+def calc_life_stage(lifespan: int, initial_lifespan: int, life_type: int) -> int:
+    init = max(1, int(initial_lifespan or 300))
+    rem = max(0, int(lifespan or 0))
+    elapsed_ratio = max(0.0, min(1.0, (init - rem) / init))
+    thresholds = LIFE_STAGE_THRESHOLDS.get(int(life_type or 0), LIFE_STAGE_THRESHOLDS[0])
+    for idx, limit in enumerate(thresholds):
+        if limit > elapsed_ratio:
+            return idx
+    return 9
+
+
 MOCK_SCENARIOS = {
     "prime": {
         "name": "Collie",
         "main": "Tiger",
         "sub": "Suezo",
         "isRareSub": False,
-        "age": 128,
+        "age": 184,
         "stats": [265, 210, 415, 560, 435, 165],
-        "lifespan": 192,
+        "lifespan": 136,
         "initialLifespan": 320,
         "fatigue": 22,
         "stress": 12,
@@ -677,7 +697,7 @@ MOCK_SCENARIOS = {
         "lifeType": 2,
         "lifeTypeLabel": "LateBloom",
         "money": 18400,
-        "week": 128,
+        "week": 184,
         "inventory": [
             {"slot": 0, "id": 7, "name": "Gemini's Pot"},
             {"slot": 1, "id": 23, "name": "Nuts Oil"},
@@ -690,9 +710,9 @@ MOCK_SCENARIOS = {
         "main": "Zuum",
         "sub": "Zuum",
         "isRareSub": False,
-        "age": 96,
+        "age": 126,
         "stats": [280, 310, 175, 290, 260, 240],
-        "lifespan": 210,
+        "lifespan": 224,
         "initialLifespan": 350,
         "fatigue": 58,
         "stress": 31,
@@ -715,7 +735,7 @@ MOCK_SCENARIOS = {
         "lifeType": 0,
         "lifeTypeLabel": "Normal",
         "money": 6200,
-        "week": 96,
+        "week": 126,
         "inventory": [
             {"slot": 0, "id": 18, "name": "Mint Leaf"},
             {"slot": 1, "id": 23, "name": "Nuts Oil"},
@@ -726,9 +746,9 @@ MOCK_SCENARIOS = {
         "main": "Mocchi",
         "sub": "Plant",
         "isRareSub": False,
-        "age": 112,
+        "age": 175,
         "stats": [340, 230, 290, 390, 360, 270],
-        "lifespan": 250,
+        "lifespan": 215,
         "initialLifespan": 390,
         "fatigue": 28,
         "stress": 16,
@@ -751,7 +771,7 @@ MOCK_SCENARIOS = {
         "lifeType": 0,
         "lifeTypeLabel": "Normal",
         "money": 12400,
-        "week": 112,
+        "week": 175,
         "inventory": [
             {"slot": 0, "id": 23, "name": "Nuts Oil"},
             {"slot": 1, "id": 18, "name": "Mint Leaf"},
@@ -762,9 +782,9 @@ MOCK_SCENARIOS = {
         "main": "Hare",
         "sub": "Hare",
         "isRareSub": False,
-        "age": 36,
+        "age": 72,
         "stats": [125, 220, 80, 175, 240, 70],
-        "lifespan": 264,
+        "lifespan": 228,
         "initialLifespan": 300,
         "fatigue": 14,
         "stress": 8,
@@ -787,7 +807,7 @@ MOCK_SCENARIOS = {
         "lifeType": 0,
         "lifeTypeLabel": "Normal",
         "money": 320,
-        "week": 36,
+        "week": 72,
         "inventory": [],
     },
 }
@@ -795,28 +815,54 @@ MOCK_SCENARIOS = {
 
 class MockStateProvider:
     def __init__(self, scenario: str = "prime") -> None:
-        self.scenario = scenario if scenario in MOCK_SCENARIOS else "prime"
+        self.scenario = "prime"
         self.step_count = 0
+        self._age = 0
+        self._lifespan = 300
+        self._fatigue = 0
+        self._stress = 0
+        self._stats = [100, 100, 100, 100, 100, 100]
+        self._week = 0
+        self.set_scenario(scenario)
 
     def set_scenario(self, scenario: str) -> None:
-        if scenario in MOCK_SCENARIOS:
-            self.scenario = scenario
-            self.step_count = 0
+        self.scenario = scenario if scenario in MOCK_SCENARIOS else "prime"
+        tpl = MOCK_SCENARIOS[self.scenario]
+        self.step_count = 0
+        self._age = int(tpl["age"])
+        self._lifespan = int(tpl["lifespan"])
+        self._fatigue = int(tpl["fatigue"])
+        self._stress = int(tpl["stress"])
+        self._stats = list(tpl["stats"])
+        self._week = int(tpl["week"])
 
-    def advance(self) -> None:
-        self.step_count += 1
+    def advance(self, weeks: int = 1) -> None:
+        tpl = MOCK_SCENARIOS[self.scenario]
+        steps = max(1, min(24, int(weeks or 1)))
+        for _ in range(steps):
+            self.step_count += 1
+            li = self._stress * 2 + self._fatigue
+            extra_lost = 0 if li < 70 else min(7, (li - 70) // 35 + 1)
+            self._age += 1
+            self._week += 1
+            self._lifespan = max(1, self._lifespan - 1 - extra_lost)
+
+            if li >= 70 or self._fatigue >= 65 or self._stress >= 35:
+                self._fatigue = max(0, self._fatigue - 35)
+                self._stress = max(0, self._stress - 8)
+            else:
+                self._fatigue = min(100, self._fatigue + 10)
+                self._stress = min(100, self._stress + 5)
+                gains = tpl["growthRates"]
+                best_idx = max(range(6), key=lambda i: (gains[i] if self._stats[i] < 999 else -1))
+                if self._stats[best_idx] < 999:
+                    self._stats[best_idx] = min(999, self._stats[best_idx] + 4 + gains[best_idx] * 2)
 
     def read_snapshot(self) -> dict:
         tpl = MOCK_SCENARIOS[self.scenario]
         s = self.step_count
-        stats = [
-            min(999, tpl["stats"][0] + s * 4),
-            min(999, tpl["stats"][1] + s * 3),
-            min(999, tpl["stats"][2] + s * 5),
-            min(999, tpl["stats"][3] + s * 7),
-            min(999, tpl["stats"][4] + s * 6),
-            min(999, tpl["stats"][5] + s * 2),
-        ]
+        life_stage = calc_life_stage(self._lifespan, tpl["initialLifespan"], tpl["lifeType"])
+        life_stage_label = LIFE_STAGES.get(life_stage, "Unknown")
         monster = {
             "name": tpl["name"],
             "main": tpl["main"],
@@ -824,12 +870,12 @@ class MockStateProvider:
             "isRareSub": tpl["isRareSub"],
             "genusMainId": 11,
             "genusSubId": 23,
-            "age": tpl["age"] + s,
-            "stats": stats,
-            "lifespan": max(1, tpl["lifespan"] - s),
+            "age": self._age,
+            "stats": list(self._stats),
+            "lifespan": self._lifespan,
             "initialLifespan": tpl["initialLifespan"],
-            "fatigue": min(100, tpl["fatigue"] + (s % 3) * 6),
-            "stress": min(100, tpl["stress"] + (s % 2) * 4),
+            "fatigue": self._fatigue,
+            "stress": self._stress,
             "fame": tpl["fame"],
             "natureMod": tpl["natureMod"],
             "natureBase": tpl["natureBase"],
@@ -851,8 +897,8 @@ class MockStateProvider:
             "itemDislikeName": ITEM_NAMES.get(tpl["itemDislike"], "Unknown"),
             "rank": tpl["rank"],
             "rankLabel": tpl["rankLabel"],
-            "lifeStage": tpl["lifeStage"],
-            "lifeStageLabel": tpl["lifeStageLabel"],
+            "lifeStage": life_stage,
+            "lifeStageLabel": life_stage_label,
             "lifeType": tpl["lifeType"],
             "lifeTypeLabel": tpl["lifeTypeLabel"],
             "arenaSpeed": 4,
@@ -869,7 +915,7 @@ class MockStateProvider:
             "timestamp": time.time(),
             "game": {
                 "money": tpl["money"],
-                "week": tpl["week"] + s,
+                "week": self._week,
                 "inventory": list(tpl["inventory"]),
                 "unlockedBreeds": ["Pixie", "Tiger", "Suezo", "Zuum", "Mocchi", "Plant", "Hare", "Dragon", "Joker"],
             },
@@ -1142,7 +1188,11 @@ class BridgeHTTPHandler(http.server.BaseHTTPRequestHandler):
             self.hub.broadcast(snap)
         elif isinstance(self.hub.reader, MockStateProvider):
             if action == "mock_step":
-                self.hub.reader.advance()
+                try:
+                    weeks = int(cmd.get("weeks", 1) or 1)
+                except (TypeError, ValueError):
+                    weeks = 1
+                self.hub.reader.advance(weeks)
                 self.hub.refresh_once()
             elif action == "mock_scenario" and isinstance(cmd.get("scenario"), str):
                 self.hub.reader.set_scenario(cmd["scenario"])

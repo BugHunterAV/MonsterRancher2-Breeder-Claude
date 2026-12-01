@@ -141,6 +141,10 @@
         if (mockStepBtn) {
             mockStepBtn.style.display = (state === 'mock') ? '' : 'none';
         }
+        const mockStep4Btn = $('cop-btn-mock-step-4');
+        if (mockStep4Btn) {
+            mockStep4Btn.style.display = (state === 'mock') ? '' : 'none';
+        }
 
         updateGlobalLiveIndicators(state, shortLabel);
     }
@@ -402,35 +406,20 @@
         renderCopilotDashboard();
     }
 
-    function advanceDemoStep() {
+    function advanceDemoStep(weeks = 1) {
+        const steps = Math.max(1, Math.min(24, Math.floor(Number(weeks) || 1)));
         if (wsClient && wsClient.readyState === WebSocket.OPEN) {
-            wsClient.send(JSON.stringify({ cmd: 'mock_step' }));
+            wsClient.send(JSON.stringify({ cmd: 'mock_step', weeks: steps }));
             return;
         }
         const snap = appState.copilot.snapshot;
         if (!snap || !snap.monster) return;
-        const m = snap.monster;
-        m.age = (m.age || 0) + 1;
-        m.lifespan = Math.max(1, (m.lifespan || 100) - 1);
-        const evalNow = appState.copilot.lastEvaluation;
-        const simAct = evalNow?.recommendation?.actionType || 'light';
-        const simItem = evalNow?.recommendation?.itemId || 0;
-        const next = simulateActionOutcome(normalizeSnapshot(snap), simItem, simAct === 'freeze' ? 'rest' : simAct);
-        m.fatigue = next.fatigue;
-        m.stress = next.stress;
-        if (simAct === 'hard' || simAct === 'light') {
-            const drill = evalNow?.recommendation?.drill;
-            if (drill) {
-                m.stats[drill.primary] = Math.min(999, (m.stats[drill.primary] || 100) + (simAct === 'hard' ? 14 : 8));
-                if (drill.secondary !== null) {
-                    m.stats[drill.secondary] = Math.min(999, (m.stats[drill.secondary] || 100) + 4);
-                }
-                if (drill.penalty !== null) {
-                    m.stats[drill.penalty] = Math.max(1, (m.stats[drill.penalty] || 100) - 4);
-                }
-            }
-        }
-        if (snap.game) snap.game.week = (snap.game.week || 0) + 1;
+        advanceMockSnapshot(snap, {
+            spoilerMode: appState.copilot.spoilerMode,
+            goalMode: appState.copilot.goalMode,
+            breedingTarget: appState.copilot.breedingTarget
+        }, steps);
+        updateConnectionBadge('mock', `DEMO · ${snap.monster.name} (Sem ${snap.game?.week ?? '-'})`, 'DEMO');
         renderCopilotDashboard();
     }
 
@@ -583,6 +572,89 @@
             }
         }
 
+        const forecastEl = $('cop-hero-forecast');
+        const forecastBoxEl = $('cop-hero-forecast-box');
+        const f = ev.recommendation.forecast;
+        if (forecastEl) {
+            if (f && !f.isRecovery) {
+                const pg = f.primaryGain;
+                const gainTxt = pg.isCapped
+                    ? `MAX 999 (${pg.statAbbr})`
+                    : (pg.effectiveMin === pg.effectiveMax
+                        ? `+${pg.effectiveMin} ${pg.statAbbr}`
+                        : `+${pg.effectiveMin} a +${pg.effectiveMax} ${pg.statAbbr}`);
+                const secTxt = f.secondaryGain && !f.secondaryGain.isCapped
+                    ? ` · +${f.secondaryGain.effectiveMin}-${f.secondaryGain.effectiveMax} ${f.secondaryGain.statAbbr}`
+                    : '';
+                const penTxt = f.penaltyDrop
+                    ? ` · -${f.penaltyDrop.min}-${f.penaltyDrop.max} ${f.penaltyDrop.statAbbr}`
+                    : '';
+                forecastEl.innerHTML = `
+                    <span class="cop-gain-est-pill">Est.: ${escapeHTML(gainTxt)}${escapeHTML(secTxt)}${escapeHTML(penTxt)}</span>
+                    <span class="cop-risk-pill is-${escapeHTML(f.riskLevel)}">Falha ~${f.failPct}%</span>
+                    ${f.cheatPct > 0 ? `<span class="cop-risk-pill is-medium">Trapaca ~${f.cheatPct}%</span>` : ''}
+                    <span class="cop-great-pill">Great ~${f.greatPct}%</span>
+                    ${f.itemFailDelta <= -3 ? `<span class="cop-item-save-pill">Item reduz falha em ${Math.abs(f.itemFailDelta)}%</span>` : ''}
+                `;
+            } else if (f && f.isRecovery) {
+                forecastEl.innerHTML = `
+                    <span class="cop-gain-est-pill">Recuperacao segura</span>
+                    <span class="cop-risk-pill is-low">Falha prox. treino: ${f.beforeFailPct}% -> ~${f.afterFailPct}%</span>
+                `;
+            } else {
+                forecastEl.innerHTML = '';
+            }
+        }
+
+        if (forecastBoxEl) {
+            if (f && !f.isRecovery) {
+                const reasonsHtml = (f.reasons || []).map(r => `
+                    <span class="cop-factor-chip is-${escapeHTML(r.impact)}">
+                        <strong>${escapeHTML(r.label)}:</strong> ${escapeHTML(r.detail)}
+                    </span>
+                `).join('');
+                const tips = (f.tips || []).slice(0, 3);
+                const tipsHtml = tips.length
+                    ? tips.map(t => `<li>${escapeHTML(t)}</li>`).join('')
+                    : '<li>Rotina atual ja esta otimizada para este estagio de vida.</li>';
+                forecastBoxEl.style.display = '';
+                forecastBoxEl.innerHTML = `
+                    <div class="cop-forecast-cols">
+                        <div>
+                            <div class="cop-forecast-col-title">Por que esta estimativa? (Great: +${f.primaryGain.greatMin} a +${f.primaryGain.greatMax} ${escapeHTML(f.primaryGain.statAbbr)})</div>
+                            <div class="cop-factor-chips">${reasonsHtml}</div>
+                        </div>
+                        <div>
+                            <div class="cop-forecast-col-title">Como melhorar ainda mais:</div>
+                            <ul class="cop-tips-list">${tipsHtml}</ul>
+                        </div>
+                    </div>
+                `;
+            } else if (f && f.isRecovery) {
+                forecastBoxEl.style.display = '';
+                forecastBoxEl.innerHTML = `
+                    <div class="cop-forecast-cols">
+                        <div>
+                            <div class="cop-forecast-col-title">Por que descansar agora?</div>
+                            <div class="cop-factor-chips">
+                                <span class="cop-factor-chip is-pos"><strong>Queda de risco:</strong> Em ${escapeHTML(f.drillName)}, a chance de falha cai de ${f.beforeFailPct}% para ~${f.afterFailPct}% na proxima semana.</span>
+                                <span class="cop-factor-chip is-neutral"><strong>Protecao de vida:</strong> Evita perda extra de semanas por fadiga e tensao acumuladas.</span>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="cop-forecast-col-title">Como melhorar ainda mais:</div>
+                            <ul class="cop-tips-list">
+                                <li>Apos o Rest, retome treinos leves ou use Nuts Oil / Mint Leaf antes de voltar ao Hard Drill.</li>
+                            </ul>
+                        </div>
+                    </div>
+                `;
+            } else {
+                forecastBoxEl.style.display = 'none';
+                forecastBoxEl.innerHTML = '';
+            }
+        }
+
         // Faixa de Alertas Criticos (somente critical)
         const critBox = $('cop-critical-alerts');
         if (critBox) {
@@ -611,9 +683,10 @@
             { id: 'end', label: 'Declinio', active: m.lifeStage >= 6, passed: false }
         ];
 
+        const stageMeta = calcLifeStageFromLifespan(m.lifespan, m.initialLifespan, m.lifeType);
         const lifeText = showExact
-            ? `<span>${m.lifespan} / ${m.initialLifespan} sem</span>`
-            : `<span>Idade: ${Math.floor(m.age / 48)}a ${Math.floor((m.age % 48) / 4)}m</span>`;
+            ? `<span>${m.lifespan} / ${m.initialLifespan} sem · ${escapeHTML(m.lifeStageInfo.label)}${stageMeta.stage < 9 ? ` (~${stageMeta.weeksToNextStage}s p/ prox.)` : ''}</span>`
+            : `<span>Idade: ${Math.floor(m.age / 48)}a ${Math.floor((m.age % 48) / 4)}m ${m.age % 4}s</span>`;
 
         return `
             <div class="cop-timeline-box">
@@ -774,6 +847,9 @@
         el.innerHTML = (projection || []).map(step => {
             const itemIco = typeof GameIcons !== 'undefined' ? GameIcons.item(step.itemId, 24) : '';
             const actIco = typeof GameIcons !== 'undefined' ? GameIcons.action(step.drillId, 24) : '';
+            const estPart = step.gainSummary
+                ? `<span class="cop-proj-est">${escapeHTML(step.gainSummary)}${step.failPct !== null && step.failPct !== undefined ? ` · Falha ~${step.failPct}%` : ''}</span>`
+                : '';
             return `
                 <div class="cop-proj-row">
                     <div class="cop-proj-week">${escapeHTML(step.title)}</div>
@@ -781,6 +857,7 @@
                     <div class="cop-proj-body">
                         <strong>${escapeHTML(step.actionLabel)}</strong>
                         <span>${escapeHTML(step.itemLabel)}</span>
+                        ${estPart}
                     </div>
                     <div class="cop-proj-zone is-${escapeHTML(step.afterZone)}">
                         ${spoilerMode === 'minmax' && step.afterLI !== null ? `LI ${step.afterLI}` : (step.afterZone === 'safe' ? 'Seguro' : 'Atencao')}
@@ -873,26 +950,67 @@
         const sumEl = $('cop-details-summary');
         if (sumEl) {
             const countTxt = secondaryAlerts.length ? ` (${secondaryAlerts.length} nota${secondaryAlerts.length > 1 ? 's' : ''})` : '';
-            sumEl.textContent = `Mais detalhes: Ranking de Drills, Gostos e Notas${countTxt}`;
+            sumEl.textContent = `Comparar todos os 10 treinos: Ganhos estimados, % de falha, Gostos e Notas${countTxt}`;
         }
 
         const drillsEl = $('cop-drills-list');
         if (drillsEl) {
-            drillsEl.innerHTML = (ev.rankedDrills || []).map((d, idx) => `
-                <div class="cop-drill-row ${idx === 0 && !d.isCapped ? 'is-top' : ''} ${d.isCapped ? 'is-capped' : ''}">
-                    <div class="cop-drill-name">
-                        ${typeof GameIcons !== 'undefined' ? GameIcons.action(d.id, 24) : ''}
-                        <strong>${escapeHTML(d.name)}</strong>
-                        <span class="cop-drill-type ${d.type === 'hard' ? 'is-hard' : 'is-light'}">${d.type === 'hard' ? 'Hard' : 'Light'}</span>
-                        ${d.isCapped ? '<span class="cop-stat-max-pill">999 MAX</span>' : ''}
-                    </div>
-                    <div class="cop-drill-gains">
-                        <span class="cop-gain-pos">+${escapeHTML(d.primaryAbbr)} (${escapeHTML(d.primaryGrade)})</span>
-                        ${d.secondaryAbbr ? `<span class="cop-gain-sec">+${escapeHTML(d.secondaryAbbr)}</span>` : ''}
-                        ${d.penaltyAbbr ? `<span class="cop-gain-neg">-${escapeHTML(d.penaltyAbbr)}</span>` : ''}
-                    </div>
-                </div>
-            `).join('');
+            drillsEl.innerHTML = (ev.rankedDrills || []).map((d, idx) => {
+                const f = d.forecast;
+                const gainTxt = f
+                    ? (f.primaryGain.isCapped
+                        ? `MAX 999 ${d.primaryAbbr}`
+                        : (f.primaryGain.effectiveMin === f.primaryGain.effectiveMax
+                            ? `+${f.primaryGain.effectiveMin} ${d.primaryAbbr} (${d.primaryGrade})`
+                            : `+${f.primaryGain.effectiveMin}-${f.primaryGain.effectiveMax} ${d.primaryAbbr} (${d.primaryGrade})`))
+                    : `+${d.primaryAbbr} (${d.primaryGrade})`;
+                const secTxt = f?.secondaryGain && !f.secondaryGain.isCapped
+                    ? `<span class="cop-gain-sec">+${f.secondaryGain.effectiveMin}-${f.secondaryGain.effectiveMax} ${f.secondaryGain.statAbbr}</span>`
+                    : (d.secondaryAbbr ? `<span class="cop-gain-sec">+${escapeHTML(d.secondaryAbbr)}</span>` : '');
+                const penTxt = f?.penaltyDrop
+                    ? `<span class="cop-gain-neg">-${f.penaltyDrop.min}-${f.penaltyDrop.max} ${f.penaltyDrop.statAbbr}</span>`
+                    : (d.penaltyAbbr ? `<span class="cop-gain-neg">-${escapeHTML(d.penaltyAbbr)}</span>` : '');
+                const riskHtml = f
+                    ? `<span class="cop-risk-pill is-${escapeHTML(f.riskLevel)}">Falha ${f.failPct}%</span>${f.cheatPct > 0 ? `<span class="cop-risk-pill is-medium">+${f.cheatPct}% trap.</span>` : ''}<span class="cop-great-pill">Great ${f.greatPct}%</span>`
+                    : '';
+                const reasonsHtml = f
+                    ? (f.reasons || []).map(r => `<span class="cop-factor-chip is-${escapeHTML(r.impact)}"><strong>${escapeHTML(r.label)}:</strong> ${escapeHTML(r.detail)}</span>`).join('')
+                    : '';
+                const tipsHtml = f && f.tips && f.tips.length
+                    ? f.tips.map(t => `<li>${escapeHTML(t)}</li>`).join('')
+                    : '<li>Treino equilibrado para o estado atual.</li>';
+
+                return `
+                    <details class="cop-drill-card ${idx === 0 && !d.isCapped ? 'is-top' : ''} ${d.isCapped ? 'is-capped' : ''}">
+                        <summary class="cop-drill-summary">
+                            <div class="cop-drill-name">
+                                ${typeof GameIcons !== 'undefined' ? GameIcons.action(d.id, 24) : ''}
+                                <strong>${escapeHTML(d.name)}</strong>
+                                <span class="cop-drill-type ${d.type === 'hard' ? 'is-hard' : 'is-light'}">${d.type === 'hard' ? 'Hard' : 'Light'}</span>
+                                ${d.isCapped ? '<span class="cop-stat-max-pill">999 MAX</span>' : ''}
+                            </div>
+                            <div class="cop-drill-right">
+                                <div class="cop-drill-gains">
+                                    <span class="cop-gain-pos">${escapeHTML(gainTxt)}</span>
+                                    ${secTxt}
+                                    ${penTxt}
+                                </div>
+                                <div class="cop-drill-risks">${riskHtml}</div>
+                            </div>
+                        </summary>
+                        ${f ? `
+                            <div class="cop-drill-body">
+                                <div class="cop-drill-great-line">
+                                    Great Success: <strong>+${f.primaryGain.greatMin}-${f.primaryGain.greatMax} ${escapeHTML(f.primaryGain.statAbbr)}</strong>
+                                    ${f.itemFailDelta <= -3 ? ` · <span class="cop-item-save-pill">Item reduz falha em ${Math.abs(f.itemFailDelta)}%</span>` : ''}
+                                </div>
+                                <div class="cop-factor-chips">${reasonsHtml}</div>
+                                <ul class="cop-tips-list">${tipsHtml}</ul>
+                            </div>
+                        ` : ''}
+                    </details>
+                `;
+            }).join('');
         }
 
         const alertsEl = $('cop-alerts-list');
@@ -981,7 +1099,8 @@
             persistCopilotPrefs();
         });
 
-        $('cop-btn-mock-step')?.addEventListener('click', advanceDemoStep);
+        $('cop-btn-mock-step')?.addEventListener('click', () => advanceDemoStep(1));
+        $('cop-btn-mock-step-4')?.addEventListener('click', () => advanceDemoStep(4));
 
         $('cop-spoiler-control')?.addEventListener('click', e => {
             const btn = e.target.closest('[data-cop-spoiler]');
