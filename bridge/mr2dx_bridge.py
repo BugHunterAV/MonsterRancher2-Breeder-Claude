@@ -283,7 +283,7 @@ def parse_monster_block(raw: bytes) -> dict | None:
         return None
 
     lifespan, initial_lifespan = struct.unpack_from("<2H", raw, 0x1C)
-    if lifespan > 2000 or initial_lifespan > 2000:
+    if lifespan > 2000 or initial_lifespan == 0 or initial_lifespan > 2000:
         return None
 
     life_stage = raw[0x18F]
@@ -305,11 +305,10 @@ def parse_monster_block(raw: bytes) -> dict | None:
     # Ordem na RAM: 0x2C=POW, 0x2D=INT, 0x2E=LIF, 0x2F=SKI, 0x30=SPD, 0x31=DEF
     gr_pow, gr_int, gr_lif, gr_skl, gr_spd, gr_def = raw[0x2C:0x32]
     gr_app_raw = [gr_lif, gr_pow, gr_int, gr_skl, gr_spd, gr_def]
-    # Normaliza para escala 1..5 (1=E .. 5=A) se vier 0-indexado (0..4)
-    if max(gr_app_raw) <= 4:
-        growth_rates = [max(1, min(5, g + 1)) for g in gr_app_raw]
-    else:
-        growth_rates = [max(1, min(5, g)) for g in gr_app_raw]
+    # MR2 DX armazena growth rates na faixa 0..4 (0=E .. 4=A) -> converte para 1..5
+    if any(g > 4 for g in gr_app_raw):
+        return None
+    growth_rates = [g + 1 for g in gr_app_raw]
 
     nature_base = struct.unpack_from("<b", raw, 0x45)[0]
     train_boost = struct.unpack_from("<H", raw, 0x64)[0]
@@ -605,7 +604,7 @@ class WindowsProcessReader:
         if inv_raw:
             for slot in range(INVENTORY_SLOTS):
                 item_id = inv_raw[slot * 4]
-                if item_id not in (130, 255):
+                if item_id not in (0, 130, 255):
                     inventory.append({
                         "slot": slot,
                         "id": item_id,

@@ -166,10 +166,8 @@
         const grSpd = data[base + 0x30];
         const grDef = data[base + 0x31];
         const grRaw = [grLif, grPow, grInt, grSkl, grSpd, grDef];
-        const maxGr = Math.max(...grRaw);
-        const growthRates = maxGr <= 4
-            ? grRaw.map(g => Math.max(1, Math.min(5, g + 1)))
-            : grRaw.map(g => Math.max(1, Math.min(5, g)));
+        if (grRaw.some(g => g > 4)) return null;
+        const growthRates = grRaw.map(g => g + 1);
 
         return {
             name,

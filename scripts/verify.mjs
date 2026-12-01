@@ -178,6 +178,11 @@ function verifySaveParser() {
     assert.equal(parsedDx[0].itemDislike, 5);
     assert.equal(parsedDx[0].source, 'dx_struct');
 
+    // 1b. Save parser deve rejeitar struct DX com growthRate > 4 (faixa oficial 0..4)
+    const badGrBuf = dxBuf.slice(0);
+    new Uint8Array(badGrBuf)[base + 0x2C] = 5;
+    assert.equal(saveParser.parseSaveBuffer(badGrBuf).length, 0, 'Deve rejeitar bloco DX com growth rate > 4');
+
     // 2. Fallback legado 0x200 + deduplicacao usando IDs oficiais (11=Tiger, 23=Suezo, 8=Zuum, 25=Mocchi)
     const buf = new ArrayBuffer(0x500);
     const bytes = new Uint8Array(buf);
@@ -399,7 +404,7 @@ function verifyCopilotEngine() {
     assert.equal(primeEval.metrics.visible, true);
 
     // Validacao dos icones SVG de jogo (itens e acoes)
-    [23, 18, 5, 8, 4, 26, 27, 7, 0].forEach(id => {
+    [23, 18, 5, 8, 9, 4, 26, 27, 7, 0].forEach(id => {
         assert.ok(gameIcons.item(id).includes('<svg'), `GameIcons.item(${id}) deve retornar SVG`);
     });
     ['Run', 'Domino', 'Study', 'Shoot', 'Dodge', 'Endure', 'Pull', 'Meditate', 'Leap', 'Swim', 'rest', 'freeze', 'errantry'].forEach(act => {
@@ -633,7 +638,132 @@ function verifyCopilotEngine() {
     const spoiledCoach = copilot.evaluateWeeklyCoaching(spoiledState, copilot.evaluateMonsterCondition(spoiledState), 'light');
     assert.equal(spoiledCoach.discipline.shortTag, 'Subir Fear (Scold)');
 
-    console.log('PASS: copilot.js validado (LI, Prime/Peach, Recuperacao, Gostos, Orcamento, Treinador vs Min-Max, Teto 999, Ciclo de Vida, Estimativas, Condicao e Coaching).');
+    // 17. Correcoes criticas do modo Live (itemUsed, Lump/CupJelly, Com Rest vs No-Rest, Gemini Pot, Freeze, Projecao, Motivacao 0, Coaching Form, Torneio)
+    // 17a. itemUsed === true no Prime apos Nuts Oil mantem Hard Drill; com LI=69 manda Rest
+    const afterNutsPrime = copilot.buildMockSnapshot('prime_healthy');
+    afterNutsPrime.monster.fatigue = 7;
+    afterNutsPrime.monster.stress = 10;
+    afterNutsPrime.monster.itemUsed = true;
+    const afterNutsEval = copilot.evaluateCopilot(afterNutsPrime, { spoilerMode: 'minmax', goalMode: 'competitive', routineMode: 'rest' });
+    assert.equal(afterNutsEval.mode, 'prime_push', 'Apos dar Nuts Oil no Prime (itemUsed=true), deve manter Hard Drill');
+    assert.equal(afterNutsEval.recommendation.actionType, 'hard');
+
+    const dangerItemUsed = copilot.buildMockSnapshot('prime_healthy');
+    dangerItemUsed.monster.fatigue = 45;
+    dangerItemUsed.monster.stress = 12;
+    dangerItemUsed.monster.itemUsed = true;
+    dangerItemUsed.game.inventory = [];
+    const dangerItemEval = copilot.evaluateCopilot(dangerItemUsed, { spoilerMode: 'minmax', goalMode: 'competitive', routineMode: 'no_rest' });
+    assert.equal(dangerItemEval.mode, 'recovery', 'Com itemUsed=true e LI=69, Light Drill queimaria vida — deve recomendar Rest');
+    assert.equal(dangerItemEval.recommendation.actionType, 'rest');
+
+    // 17b. Nunca recomenda Lump of Ice (8) ou Cup Jelly (4) como item semanal
+    for (const rMode of ['rest', 'no_rest']) {
+        for (const fat of [0, 15, 30, 45, 60, 65]) {
+            const probe = {
+                source: 'live',
+                game: { money: 5000, week: 10, inventory: [], unlockedBreeds: [] },
+                monster: {
+                    name: 'Probe', main: 'Mocchi', sub: 'Mocchi', age: 50,
+                    stats: [200, 200, 200, 200, 200, 200], lifespan: 300, initialLifespan: 350,
+                    fatigue: fat, stress: 10, form: 0, loyalSpoil: 60, loyalFear: 50,
+                    growthRates: [3, 3, 3, 4, 3, 3], itemLike: 1, itemDislike: 0, lifeStage: 2, lifeType: 0
+                }
+            };
+            const probeEv = copilot.evaluateCopilot(probe, { spoilerMode: 'minmax', routineMode: rMode });
+            assert.notEqual(probeEv.recommendation.itemId, 8, 'Nunca deve recomendar Lump of Ice como item semanal');
+            assert.notEqual(probeEv.recommendation.itemId, 4, 'Nunca deve recomendar Cup Jelly como item semanal');
+            assert.ok(!probeEv.headline.includes('Lump of Ice') && !probeEv.reason.includes('Lump of Ice'));
+        }
+    }
+
+    // 17c. Simulacao de 12 semanas no modo padrao Com Rest recomenda Rest periodicamente sem falir o jogador
+    let simLive = {
+        source: 'live',
+        game: { money: 5000, week: 1, inventory: [], unlockedBreeds: [] },
+        monster: {
+            name: 'LiveTiger', main: 'Tiger', sub: 'Tiger', age: 40,
+            stats: [150, 150, 150, 180, 180, 120], lifespan: 280, initialLifespan: 320,
+            fatigue: 0, stress: 0, form: 0, loyalSpoil: 60, loyalFear: 50,
+            growthRates: [2, 2, 4, 5, 3, 1], itemLike: 1, itemDislike: 4, lifeStage: 1, lifeType: 0
+        }
+    };
+    let restCount = 0;
+    for (let w = 0; w < 12; w++) {
+        const wEval = copilot.evaluateCopilot(simLive, { spoilerMode: 'minmax', routineMode: 'rest' });
+        if (wEval.recommendation.actionType === 'rest') restCount++;
+        simLive.monster.fatigue = wEval.afterOutcome.fatigue;
+        simLive.monster.stress = wEval.afterOutcome.stress;
+        simLive.monster.age++;
+        simLive.game.week++;
+        simLive.game.money = Math.max(0, simLive.game.money - (wEval.recommendation.itemCost || 0));
+    }
+    assert.ok(restCount >= 2, `Modo Com Rest deve recomendar Rest periodicamente em 12 semanas (atual: ${restCount})`);
+    assert.equal(simLive.game.money, 5000, 'Modo Com Rest antes do Prime nao deve gastar ouro comprando itens semanais');
+
+    // 17d. Gemini's Pot nao reduz estresse em -3/-6 toda semana no meio do mes (week: 1)
+    const potState = copilot.normalizeSnapshot({
+        source: 'live',
+        game: { money: 5000, week: 1, inventory: [{ id: 7 }, { id: 7 }] },
+        monster: { main: 'Tiger', sub: 'Tiger', stats: [200, 200, 200, 200, 200, 200], fatigue: 0, stress: 0 }
+    });
+    const potLight = copilot.simulateActionOutcome(potState, 0, 'light');
+    assert.equal(potLight.stress, 5, "Gemini's Pot nao deve reduzir estresse de drill em semana comum (apenas na virada de mes)");
+
+    // 17e. lifespan <= 8 e freeze_ready 6/6 tem prioridade sobre Rest
+    const nearDeathTired = copilot.buildMockSnapshot('post_error_overload');
+    nearDeathTired.monster.lifespan = 6;
+    nearDeathTired.monster.fatigue = 68;
+    nearDeathTired.monster.stress = 20;
+    const nearDeathEval = copilot.evaluateCopilot(nearDeathTired, { spoilerMode: 'minmax' });
+    assert.equal(nearDeathEval.recommendation.actionType, 'freeze', 'Com lifespan <= 8 deve mandar congelar imediatamente mesmo cansado');
+
+    const freezeTiredSnap = copilot.buildMockSnapshot('breeding_align');
+    freezeTiredSnap.monster.stats = [200, 300, 600, 500, 420, 120];
+    freezeTiredSnap.monster.fatigue = 70;
+    freezeTiredSnap.monster.stress = 30;
+    const freezeTiredEval = copilot.evaluateCopilot(freezeTiredSnap, { goalMode: 'breeding', breedingTarget: { childMain: 'Pixie', childSub: 'Dragon' } });
+    assert.equal(freezeTiredEval.recommendation.actionType, 'freeze', 'Alinhamento 6/6 deve mandar congelar antes de Rest');
+
+    // 17f. Projecao de 3 semanas consome quantidade finita da bolsa e nao projeta LI >= 70
+    const finiteBagSnap = {
+        source: 'live',
+        game: { money: 0, week: 10, inventory: [{ id: 23, name: 'Nuts Oil' }] },
+        monster: {
+            name: 'Finite', main: 'Tiger', sub: 'Tiger', age: 160,
+            stats: [250, 210, 415, 560, 435, 165], lifespan: 140, initialLifespan: 320,
+            fatigue: 40, stress: 10, form: 0, loyalSpoil: 80, loyalFear: 70,
+            growthRates: [2, 2, 4, 5, 3, 1], lifeStage: 4, lifeType: 2
+        }
+    };
+    const finiteEval = copilot.evaluateCopilot(finiteBagSnap, { spoilerMode: 'minmax', routineMode: 'no_rest' });
+    const ownedNutsSteps = finiteEval.projection.filter(p => p.itemId === 23).length;
+    assert.ok(ownedNutsSteps <= 1, 'Projecao nao pode reutilizar o mesmo Nuts Oil da bolsa varias semanas com 0G');
+    assert.ok(finiteEval.projection.every(p => p.actionType === 'rest' || p.actionType === 'freeze' || p.afterLI < 70), 'Projecao nunca deve projetar treino com LI >= 70');
+
+    // 17g. Motivacao 0 respeitada no ranking, Cup Jelly para Form >= 25 quando odeia Potato, e torneio reduz estresse
+    const zeroMotivState = copilot.normalizeSnapshot({
+        monster: {
+            main: 'Tiger', sub: 'Tiger', stats: [200, 200, 200, 200, 200, 200],
+            growthRates: [2, 2, 2, 2, 2, 2],
+            motivation: { Domino: 50, Study: 50, Run: 0, Shoot: 90, Dodge: 50, Endure: 50, Pull: 50, Meditate: 50, Leap: 50, Swim: 50 }
+        }
+    });
+    const zeroMotivEval = copilot.evaluateCopilot(zeroMotivState, { spoilerMode: 'minmax' });
+    const runDrill = zeroMotivEval.rankedDrills.find(d => d.id === 'Run');
+    assert.equal(runDrill.motivation, 0, 'Motivacao 0 nao pode virar 50 por fallback ||');
+
+    const fatHatePotato = copilot.normalizeSnapshot({
+        game: { money: 1000 },
+        monster: { main: 'Tiger', sub: 'Tiger', stats: [200, 200, 200, 200, 200, 200], form: 35, itemDislike: 0 }
+    });
+    const fatCoach = copilot.evaluateWeeklyCoaching(fatHatePotato, copilot.evaluateMonsterCondition(fatHatePotato), 'light');
+    assert.equal(fatCoach.monthlyFood.name, 'Cup Jelly', 'Com Form >= 25 e odiando Potato, deve sugerir Cup Jelly (que emagrece), nao Milk');
+
+    const tourneyOut = copilot.simulateActionOutcome(tigerState, 0, 'tournament');
+    assert.ok(tourneyOut.stress < tigerState.stress, 'Torneio deve reduzir estresse no MR2 DX, nao aumentar');
+
+    console.log('PASS: copilot.js validado (LI, Prime/Peach, Recuperacao, Gostos, Orcamento, Treinador vs Min-Max, Teto 999, Ciclo de Vida, Estimativas, Condicao, Coaching e correcoes Live).');
 }
 
 async function verifyHtmlStatInputs() {

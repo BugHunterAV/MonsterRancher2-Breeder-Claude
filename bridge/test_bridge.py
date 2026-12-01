@@ -48,6 +48,23 @@ def test_struct_and_char_decoding() -> None:
     assert parsed["isRareSub"] is True
     assert parsed["stress"] == -2
     assert parsed["rankLabel"] == "D"
+
+    # Testa monstro sem nenhum Grau A (0..4 -> 1..5 sem inflar +1)
+    blk_no_a = bytearray(blk)
+    blk_no_a[0x2C:0x32] = bytes([2, 2, 1, 2, 2, 2])  # POW=C, INT=C, LIF=D, SKI=C, SPD=C, DEF=C
+    parsed_no_a = bridge.parse_monster_block(bytes(blk_no_a))
+    assert parsed_no_a is not None
+    assert parsed_no_a["growthRates"] == [2, 3, 3, 3, 3, 3]
+
+    # Rejeita initial_lifespan == 0 e growthRate > 4
+    blk_bad_life = bytearray(blk)
+    struct.pack_into("<H", blk_bad_life, 0x1E, 0)
+    assert bridge.parse_monster_block(bytes(blk_bad_life)) is None
+
+    blk_bad_gr = bytearray(blk)
+    blk_bad_gr[0x2C] = 5
+    assert bridge.parse_monster_block(bytes(blk_bad_gr)) is None
+
     print("PASS: test_struct_and_char_decoding OK.")
 
 

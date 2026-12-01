@@ -55,6 +55,7 @@
             wsUrl: 'ws://127.0.0.1:8765/ws',
             spoilerMode: 'trainer', // 'trainer' | 'minmax'
             goalMode: 'competitive', // 'competitive' | 'breeding'
+            routineMode: 'rest', // 'rest' | 'no_rest'
             secondScreen: false,
             mockScenario: 'prime_healthy',
             breedingTarget: { childMain: 'Tiger', childSub: 'Suezo' },

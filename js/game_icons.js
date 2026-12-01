@@ -39,6 +39,12 @@
             <polyline points="11,14 20,19 29,14" stroke="#cffafe" stroke-width="1.3" fill="none"/>
             <line x1="20" y1="19" x2="20" y2="30" stroke="#cffafe" stroke-width="1.3"/>
         `,
+        // 9: Fire Stone — Cristal/pedra de fogo ambar-rubro
+        9: `
+            <rect x="6" y="6" width="28" height="28" rx="9" fill="rgba(249, 115, 22, 0.16)" stroke="rgba(251, 146, 60, 0.5)" stroke-width="1.2"/>
+            <polygon points="20,9 29,15 26,28 14,28 11,15" fill="#f97316" fill-opacity="0.4" stroke="#fdba74" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="M20 13c2.4 2.8 3.6 5.2 3.6 7.5a3.6 3.6 0 1 1-7.2 0c0-2.3 1.2-4.7 3.6-7.5z" fill="#fb923c" stroke="#ffedd5" stroke-width="1.1"/>
+        `,
         // 4: Cup Jelly — Copinho rosa
         4: `
             <rect x="6" y="6" width="28" height="28" rx="9" fill="rgba(244, 114, 182, 0.15)" stroke="rgba(244, 114, 182, 0.45)" stroke-width="1.2"/>

@@ -98,12 +98,12 @@
         1: { id: 1, name: 'Fish', cost: 50, role: 'food', label: 'Fish' },
         2: { id: 2, name: 'Meat', cost: 100, role: 'food', label: 'Meat' },
         3: { id: 3, name: 'Milk', cost: 20, role: 'food', label: 'Milk' },
-        4: { id: 4, name: 'Cup Jelly', cost: 30, role: 'stress', stressDelta: -4, fatigueDelta: 0, label: 'Cup Jelly' },
-        5: { id: 5, name: 'Tablets', cost: 200, role: 'monthly', stressDelta: -15, fatigueDelta: 0, label: 'Tablets' },
+        4: { id: 4, name: 'Cup Jelly', cost: 150, role: 'monthly', stressDelta: -5, fatigueDelta: 0, formDelta: -3, label: 'Cup Jelly' },
+        5: { id: 5, name: 'Tablets', cost: 200, role: 'monthly', stressDelta: -13, fatigueDelta: 0, formDelta: 3, label: 'Tablets' },
         6: { id: 6, name: 'Sculpture', cost: 300, role: 'special', label: 'Sculpture' },
-        7: { id: 7, name: "Gemini's Pot", cost: 2000, role: 'passive', stressReduction: 3, label: "Gemini's Pot" },
-        8: { id: 8, name: 'Lump of Ice', cost: 300, role: 'fatigue', stressDelta: 0, fatigueDelta: -20, label: 'Lump of Ice' },
-        9: { id: 9, name: 'Fire Stone', cost: 500, role: 'special', label: 'Fire Stone' },
+        7: { id: 7, name: "Gemini's Pot", cost: 0, role: 'passive', monthlyStressReduction: 1, label: "Gemini's Pot" },
+        8: { id: 8, name: 'Lump of Ice', cost: 0, role: 'passive', restFatigueBonus: 8, restStressBonus: 2, label: 'Lump of Ice' },
+        9: { id: 9, name: 'Fire Stone', cost: 0, role: 'passive', restFatigueBonus: 8, restStressBonus: 2, label: 'Fire Stone' },
         14: { id: 14, name: 'Mango', cost: 500, role: 'food', label: 'Mango' },
         15: { id: 15, name: 'Candy', cost: 50, role: 'food', label: 'Candy' },
         16: { id: 16, name: 'Smoked Snake', cost: 150, role: 'food', label: 'Smoked Snake' },
@@ -185,15 +185,28 @@
             : fallbackGains;
 
         const inventory = Array.isArray(g.inventory) ? g.inventory : (Array.isArray(m.inventory) ? m.inventory : []);
-        const invIds = new Set(inventory.map(item => Number(item?.id ?? item)));
-        const geminiPotsCount = inventory.filter(item => Number(item?.id ?? item) === 7).length;
+        const invCounts = new Map();
+        inventory.forEach(item => {
+            const id = Number(item?.id ?? item);
+            if (Number.isFinite(id) && id > 0 && id !== 130 && id !== 255) {
+                invCounts.set(id, (invCounts.get(id) || 0) + 1);
+            }
+        });
+        const invIds = new Set(invCounts.keys());
+        const geminiPotsCount = invCounts.get(7) || 0;
+        const hasLumpOfIce = invIds.has(8);
+        const hasFireStone = invIds.has(9);
+        const source = rawInput.source || m.source || 'manual';
+        const isSaveSource = source === 'save_watch' || source === 'save_file';
+        const hasGameMoney = Number.isFinite(Number(g.money ?? m.money)) && !isSaveSource;
+        const inventoryKnown = !isSaveSource;
 
         const lifeStage = Math.max(0, Math.min(9, Math.floor(Number(m.lifeStage ?? 4) || 0)));
         const lifeType = Math.max(0, Math.min(4, Math.floor(Number(m.lifeType ?? (variation ? variation.growthId - 1 : 0)) || 0)));
         const rank = Math.max(0, Math.min(5, Math.floor(Number(m.rank ?? 0) || 0)));
 
         return {
-            source: rawInput.source || m.source || 'manual',
+            source,
             name: String(m.name || m.main).slice(0, 24),
             main: m.main,
             sub,
@@ -225,10 +238,15 @@
             lifeType,
             lifeTypeInfo: LIFE_TYPES[lifeType] || LIFE_TYPES[0],
             money: Number.isFinite(Number(g.money ?? m.money)) ? Math.max(0, Math.floor(Number(g.money ?? m.money))) : 5000,
+            moneyKnown: hasGameMoney,
+            inventoryKnown,
             week: g.week ?? null,
             inventory,
+            invCounts,
             invIds,
             geminiPotsCount,
+            hasLumpOfIce,
+            hasFireStone,
             unlockedBreeds: Array.isArray(g.unlockedBreeds) ? g.unlockedBreeds : []
         };
     }
@@ -236,7 +254,9 @@
     function applyWeeklyItemPreDrill(state, itemId) {
         let f = Math.max(0, Number(state.fatigue) || 0);
         let s = Math.max(0, Number(state.stress) || 0);
-        const effItem = state.itemUsed ? 0 : (Number(itemId) || 0);
+        const rawId = Number(itemId) || 0;
+        const isWeeklyConsumable = rawId === 23 || rawId === 18;
+        const effItem = (state.itemUsed || !isWeeklyConsumable) ? 0 : rawId;
 
         if (effItem === 23) {
             f = Math.max(0, f - 28);
@@ -245,45 +265,60 @@
             if (nutsOilBonusBreeds.has(state.main) || nutsOilBonusBreeds.has(state.sub)) {
                 s = Math.floor(s * 0.8);
             }
-        } else if (effItem === 8) {
-            f = Math.max(0, f - 20);
         } else if (effItem === 18) {
             s = Math.floor(s * 0.5);
-        } else if (effItem === 5) {
-            s = (state.itemDislike === 5) ? (s + 25) : Math.max(0, s - 15);
-        } else if (effItem === 4) {
-            s = Math.max(0, s - 4);
         }
 
-        if (effItem > 0 && effItem !== 5 && state.itemDislike === effItem) {
+        if (effItem > 0 && state.itemDislike === effItem) {
             s += 20;
         }
 
         return { effItem, fatigue: f, stress: s };
     }
 
+    function getPassiveRestBonus(state) {
+        const hasIce = Boolean(state.hasLumpOfIce || state.invIds?.has(8));
+        const hasFire = Boolean(state.hasFireStone || state.invIds?.has(9));
+        if (!hasIce && !hasFire) return { fatigueBonus: 0, stressBonus: 0 };
+
+        const hasWeek = state.week !== null && state.week !== undefined && state.week !== '' && Number.isFinite(Number(state.week));
+        if (!hasWeek) {
+            return { fatigueBonus: 5, stressBonus: 1 };
+        }
+        const monthIndex = Math.floor(Number(state.week) / 4) % 12;
+        const iceActive = hasIce && (monthIndex === 1 || monthIndex === 2 || monthIndex === 3); // Mai, Jun, Jul
+        const fireActive = hasFire && (monthIndex === 8 || monthIndex === 9 || monthIndex === 10); // Dez, Jan, Fev
+        if (iceActive || fireActive) {
+            return { fatigueBonus: 8, stressBonus: 1 };
+        }
+        return { fatigueBonus: 0, stressBonus: 0 };
+    }
+
     function simulateActionOutcome(state, itemId, actionType) {
         const pre = applyWeeklyItemPreDrill(state, itemId);
         let f = pre.fatigue;
         let s = pre.stress;
-        const passiveRed = Math.min(6, (state.geminiPotsCount || 0) * 3);
+        const hasWeek = state.week !== null && state.week !== undefined && state.week !== '' && Number.isFinite(Number(state.week));
+        const isMonthRollover = hasWeek && (Math.floor(Number(state.week)) % 4 === 3);
+        const monthlyPotRed = isMonthRollover ? Math.min(10, state.geminiPotsCount || 0) : 0;
         const effItem = pre.effItem;
 
         if (actionType === 'hard') {
             f += 15;
-            s += Math.max(2, 12 - passiveRed);
+            s = Math.max(0, s + 12 - monthlyPotRed);
         } else if (actionType === 'light') {
             f += 10;
-            s += Math.max(1, 5 - passiveRed);
+            s = Math.max(0, s + 5 - monthlyPotRed);
         } else if (actionType === 'rest') {
-            f = Math.max(0, f - 35);
-            s = Math.max(0, s - 8 - passiveRed);
+            const restBonus = getPassiveRestBonus(state);
+            f = Math.max(0, f - (35 + restBonus.fatigueBonus));
+            s = Math.max(0, s - (8 + restBonus.stressBonus) - monthlyPotRed);
         } else if (actionType === 'errantry') {
             f += 45;
-            s += Math.max(8, 20 - passiveRed);
+            s = Math.max(0, s + 20 - monthlyPotRed);
         } else if (actionType === 'tournament') {
-            f += 25;
-            s += Math.max(5, 15 - passiveRed);
+            f += 37;
+            s = Math.max(0, s - 50 - monthlyPotRed);
         }
 
         const idxInfo = calcLifespanIndex(f, s);
@@ -484,7 +519,7 @@
             tips.push(`Usar ${itemName} reduz o risco de falha em ${Math.abs(itemFailDelta)}% (de ${baselineProbs.failPct}% para ${probs.failPct}%).`);
         } else if (pre.effItem === 0 && !state.itemUsed) {
             let bestAlt = null;
-            for (const candId of [23, 18, 8]) {
+            for (const candId of [23, 18]) {
                 if (state.itemDislike === candId) continue;
                 const candPre = applyWeeklyItemPreDrill(state, candId);
                 const candProbs = calcFailAndCheat(candPre.fatigue, candPre.stress, drillObj, state, loyalty);
@@ -694,7 +729,7 @@
                     score -= (drill.type === 'hard' ? 35 : 15);
                 }
 
-                const motiv = Number(state.motivation[drill.motivKey] || 50);
+                const motiv = Number(state.motivation?.[drill.motivKey] ?? 50);
                 score += (motiv - 50) * 0.15;
             }
 
@@ -709,35 +744,100 @@
                 secondaryAbbr: drill.secondary !== null ? STAT_ABBR[drill.secondary] : null,
                 penaltyAbbr: drill.penalty !== null ? STAT_ABBR[drill.penalty] : null,
                 primaryGrade: GAIN_TO_GRADE[effectivePrimaryGain] || 'C',
-                motivation: Number(state.motivation[drill.motivKey] || 50),
+                motivation: Number(state.motivation?.[drill.motivKey] ?? 50),
                 forecast
             };
         }).sort((a, b) => b.score - a.score);
     }
 
-    function chooseBestWeeklyItem(state, actionType) {
+    function chooseBestWeeklyItem(state, actionType, options = {}) {
         if (state.itemUsed) {
-            return { itemId: 0, label: 'Ja usou item esta semana', cost: 0, available: false };
+            return {
+                itemId: 0,
+                label: 'Ja usou item esta semana',
+                owned: false,
+                cost: 0,
+                available: false,
+                sim: simulateActionOutcome(state, 0, actionType)
+            };
         }
 
-        const candidateIds = [0, 23, 18, 8, 4];
-        const canAffordOrOwn = (id) => {
+        const allowPurchase = options.allowPurchase !== false;
+        const hasOwned = (id) => {
+            if (state.invCounts instanceof Map) return (state.invCounts.get(id) || 0) > 0;
+            return Boolean(state.invIds && state.invIds.has(id));
+        };
+        const canUseOrBuy = (id) => {
             if (id === 0) return true;
-            if (state.invIds.has(id)) return true;
+            if (hasOwned(id)) return true;
+            if (!allowPurchase) return false;
             const cost = ITEM_CATALOG[id]?.cost ?? 9999;
             return state.money >= cost;
         };
 
+        const simNone = simulateActionOutcome(state, 0, actionType);
+        if (actionType === 'rest') {
+            if (simNone.extraWeeksLost === 0 && simNone.stress < 22 && simNone.li < 50) {
+                return {
+                    itemId: 0,
+                    label: 'Nenhum item necessario',
+                    owned: false,
+                    cost: 0,
+                    sim: simNone
+                };
+            }
+            const restCandidates = [0, 18];
+            if (simNone.extraWeeksLost > 0) restCandidates.push(23);
+            let bestRest = null;
+            for (const id of restCandidates) {
+                if (id > 0 && state.itemDislike === id) continue;
+                if (!canUseOrBuy(id)) continue;
+                const sim = id === 0 ? simNone : simulateActionOutcome(state, id, 'rest');
+                if (id === 18 && simNone.stress < 22 && simNone.li < 55) continue;
+                const owned = id > 0 && hasOwned(id);
+                const cost = id > 0 && !owned ? (ITEM_CATALOG[id]?.cost || 0) : 0;
+                const costPenalty = id === 0 ? 0 : (owned ? 6 : cost / 25);
+                const liPenalty = sim.li * 0.65 + (sim.extraWeeksLost * 100);
+                const totalPenalty = costPenalty + liPenalty;
+                if (!bestRest || totalPenalty < bestRest.totalPenalty) {
+                    bestRest = {
+                        itemId: id,
+                        label: id === 0 ? 'Nenhum item necessario' : (ITEM_CATALOG[id]?.label || `Item #${id}`),
+                        owned,
+                        cost,
+                        sim,
+                        totalPenalty
+                    };
+                }
+            }
+            return bestRest || {
+                itemId: 0,
+                label: 'Nenhum item necessario',
+                owned: false,
+                cost: 0,
+                sim: simNone
+            };
+        }
+
+        const candidateIds = [0, 23, 18];
         let best = null;
         for (const id of candidateIds) {
             if (id > 0 && state.itemDislike === id) continue;
-            if (!canAffordOrOwn(id)) continue;
+            if (!canUseOrBuy(id)) continue;
 
-            const sim = simulateActionOutcome(state, id, actionType);
-            if (sim.extraWeeksLost > 0 && actionType !== 'rest') continue;
+            const sim = id === 0 ? simNone : simulateActionOutcome(state, id, actionType);
+            if (sim.extraWeeksLost > 0) continue;
 
-            // Penaliza custo para preferir economizar quando 0 ja e seguro
-            const costPenalty = id === 0 ? 0 : (state.invIds.has(id) ? 4 : (ITEM_CATALOG[id]?.cost || 300) / 35);
+            // Economiza quando treinar sem item ja fica seguro (< 55 LI)
+            const owned = id > 0 && hasOwned(id);
+            if (id > 0 && simNone.extraWeeksLost === 0 && simNone.li < 55) {
+                if (!owned) continue;
+                if (id === 23 && (state.fatigue || 0) < 25) continue;
+                if (id === 18 && (state.stress || 0) < 16) continue;
+            }
+
+            const cost = id > 0 && !owned ? (ITEM_CATALOG[id]?.cost || 0) : 0;
+            const costPenalty = id === 0 ? 0 : (owned ? 4 : cost / 35);
             const liPenalty = sim.li * 0.6;
             const totalPenalty = costPenalty + liPenalty;
 
@@ -745,8 +845,8 @@
                 best = {
                     itemId: id,
                     label: id === 0 ? 'Nenhum item necessario' : (ITEM_CATALOG[id]?.label || `Item #${id}`),
-                    owned: id > 0 && state.invIds.has(id),
-                    cost: id > 0 && !state.invIds.has(id) ? (ITEM_CATALOG[id]?.cost || 0) : 0,
+                    owned,
+                    cost,
                     sim,
                     totalPenalty
                 };
@@ -754,31 +854,81 @@
         }
 
         if (!best) {
-            // Fallback mesmo com LI alto (caso precise de alivio maximo antes de Rest)
-            const reliefOptions = [18, 23, 8, 4, 0].filter(id => id === 0 || (state.itemDislike !== id && canAffordOrOwn(id)));
+            const reliefOptions = [18, 23, 0].filter(id => id === 0 || (state.itemDislike !== id && canUseOrBuy(id)));
             const picked = reliefOptions.reduce((acc, id) => {
-                const sim = simulateActionOutcome(state, id, actionType);
+                const sim = id === 0 ? simNone : simulateActionOutcome(state, id, actionType);
                 if (!acc || sim.li < acc.sim.li) return { itemId: id, sim };
                 return acc;
             }, null);
             const pid = picked ? picked.itemId : 0;
+            const owned = pid > 0 && hasOwned(pid);
             return {
                 itemId: pid,
                 label: pid === 0 ? 'Sem item (orcamento baixo)' : (ITEM_CATALOG[pid]?.label || 'Item'),
-                owned: pid > 0 && state.invIds.has(pid),
-                cost: pid > 0 && !state.invIds.has(pid) ? (ITEM_CATALOG[pid]?.cost || 0) : 0,
-                sim: picked ? picked.sim : simulateActionOutcome(state, 0, actionType)
+                owned,
+                cost: pid > 0 && !owned ? (ITEM_CATALOG[pid]?.cost || 0) : 0,
+                sim: picked ? picked.sim : simNone
             };
         }
         return best;
     }
 
+    function getRoutinePolicy(state, routineMode, topLight = null) {
+        const mode = routineMode === 'no_rest' ? 'no_rest' : 'rest';
+        const isPrimePhase = state.lifeStage === 4 || state.lifeStage === 5;
+        const allowBuyForTrain = mode === 'no_rest' || Boolean(isPrimePhase && state.money >= 3000);
+        const allowBuyForRest = mode === 'no_rest' || state.money >= 1500;
+
+        const lightBestItem = chooseBestWeeklyItem(state, 'light', { allowPurchase: allowBuyForTrain });
+        const hardBestItem = chooseBestWeeklyItem(state, 'hard', { allowPurchase: allowBuyForTrain });
+        const restBestItem = chooseBestWeeklyItem(state, 'rest', { allowPurchase: allowBuyForRest });
+
+        const currentLI = calcLifespanIndex(state.fatigue, state.stress);
+        const lightSim = lightBestItem.sim || simulateActionOutcome(state, 0, 'light');
+        const hardBlockedOrDangerous = lightSim.li >= 70;
+        const coveredByWeeklyItem = lightBestItem.itemId > 0 && lightSim.li < 55 && state.stress < 28 && (lightBestItem.owned || isPrimePhase);
+        const lightFailPct = topLight?.forecast ? topLight.forecast.failPct : 0;
+
+        const needsRecovery = currentLI.li >= 70
+            || state.fatigue >= 65
+            || hardBlockedOrDangerous
+            || (mode === 'rest' && !coveredByWeeklyItem && (
+                currentLI.li >= 60
+                || state.fatigue >= 50
+                || state.stress >= 30
+                || (lightFailPct >= 25 && (state.fatigue >= 35 || state.stress >= 20))
+            ));
+
+        return {
+            routineMode: mode,
+            allowBuyForTrain,
+            lightBestItem,
+            hardBestItem,
+            restBestItem,
+            currentLI,
+            needsRecovery
+        };
+    }
+
+    function consumeProjectedInventory(cursor, itemId) {
+        if (!itemId || itemId <= 0 || !(cursor.invCounts instanceof Map)) return;
+        const count = cursor.invCounts.get(itemId) || 0;
+        if (count > 1) {
+            cursor.invCounts.set(itemId, count - 1);
+        } else {
+            cursor.invCounts.delete(itemId);
+            cursor.invIds.delete(itemId);
+        }
+    }
+
     function buildThreeWeekProjection(state, firstItem, firstAction, firstDrill, options, spoilerMode) {
         const weeks = [];
+        const routineMode = options.routineMode === 'no_rest' ? 'no_rest' : 'rest';
         let cursor = {
             ...state,
             stats: state.stats.slice(),
-            invIds: new Set(state.invIds)
+            invIds: new Set(state.invIds),
+            invCounts: state.invCounts instanceof Map ? new Map(state.invCounts) : new Map()
         };
 
         for (let step = 0; step < 3; step++) {
@@ -799,31 +949,43 @@
                 chosenItem = firstItem;
             } else {
                 cursor.itemUsed = false;
-                const liNow = calcLifespanIndex(cursor.fatigue, cursor.stress);
-                if (!openStats.length || stepRanked.every(d => d.isCapped)) {
-                    chosenAct = (options.goalMode === 'breeding' && stepAlign && stepAlign.matches >= 6) ? 'freeze' : 'tournament';
+                const bestHard = stepRanked.find(d => d.type === 'hard' && !d.isCapped) || null;
+                const bestLight = stepRanked.find(d => d.type === 'light' && !d.isCapped) || stepRanked[0];
+                const policy = getRoutinePolicy(cursor, routineMode, bestLight);
+                const lowBudget = cursor.money < 500 && !cursor.invIds.has(23) && !cursor.invIds.has(18);
+
+                if (cursor.lifespan > 0 && cursor.lifespan <= 8) {
+                    chosenAct = 'freeze';
                     chosenItem = { itemId: 0, label: 'Nenhum item necessario', cost: 0 };
                     chosenDrill = null;
-                } else if (liNow.li >= 68 || cursor.fatigue >= 62 || cursor.stress >= 32) {
+                } else if (options.goalMode === 'breeding' && stepAlign && stepAlign.matches >= 6) {
+                    chosenAct = 'freeze';
+                    chosenItem = { itemId: 0, label: 'Nenhum item necessario', cost: 0 };
+                    chosenDrill = null;
+                } else if (!openStats.length || stepRanked.every(d => d.isCapped)) {
+                    chosenAct = cursor.fatigue >= 70 ? 'rest' : 'tournament';
+                    chosenItem = chosenAct === 'rest' ? policy.restBestItem : { itemId: 0, label: 'Nenhum item necessario', cost: 0 };
+                    chosenDrill = null;
+                } else if (policy.needsRecovery) {
                     chosenAct = 'rest';
-                    chosenItem = chooseBestWeeklyItem(cursor, 'rest');
+                    chosenItem = policy.restBestItem;
                     chosenDrill = null;
                 } else {
-                    const bestHard = stepRanked.find(d => d.type === 'hard' && !d.isCapped);
-                    const bestLight = stepRanked.find(d => d.type === 'light' && !d.isCapped) || stepRanked[0];
                     const tryHard = Boolean(
                         bestHard
-                        && (cursor.lifeStageInfo.phase === 'prime' || cursor.lifeStageInfo.phase === 'pre_prime')
+                        && !lowBudget
+                        && policy.hardBestItem.sim
+                        && policy.hardBestItem.sim.li < 70
+                        && (cursor.lifeStageInfo.phase === 'prime' || policy.currentLI.li <= 28)
                         && bestHard.score >= (bestLight ? bestLight.score - 5 : -999)
                     );
-                    const hardItem = tryHard ? chooseBestWeeklyItem(cursor, 'hard') : null;
-                    if (hardItem && hardItem.sim && hardItem.sim.li < 70 && cursor.money >= 500) {
+                    if (tryHard) {
                         chosenAct = 'hard';
-                        chosenItem = hardItem;
+                        chosenItem = policy.hardBestItem;
                         chosenDrill = bestHard;
                     } else {
                         chosenAct = 'light';
-                        chosenItem = chooseBestWeeklyItem(cursor, 'light');
+                        chosenItem = policy.lightBestItem;
                         chosenDrill = bestLight;
                     }
                 }
@@ -872,8 +1034,15 @@
                 drillLabel = 'Torneios / Hall of Fame';
             }
 
-            const simAction = (chosenAct === 'freeze') ? 'rest' : chosenAct;
-            const sim = simulateActionOutcome(cursor, chosenItem.itemId, simAction);
+            const sim = chosenAct === 'freeze'
+                ? {
+                    fatigue: cursor.fatigue,
+                    stress: cursor.stress,
+                    li: calcLifespanIndex(cursor.fatigue, cursor.stress).li,
+                    extraWeeksLost: 0,
+                    zone: calcLifespanIndex(cursor.fatigue, cursor.stress).zone
+                }
+                : simulateActionOutcome(cursor, chosenItem.itemId, chosenAct);
 
             weeks.push({
                 offset: step,
@@ -890,13 +1059,24 @@
                 afterLI: spoilerMode === 'minmax' ? sim.li : null
             });
 
-            cursor.fatigue = sim.fatigue;
-            cursor.stress = sim.stress;
-            cursor.lifespan = Math.max(1, cursor.lifespan - 1 - (sim.extraWeeksLost || 0));
-            const nextStageMeta = calcLifeStageFromLifespan(cursor.lifespan, cursor.initialLifespan, cursor.lifeType);
-            cursor.lifeStage = nextStageMeta.stage;
-            cursor.lifeStageInfo = nextStageMeta.stageInfo;
+            if (chosenItem.owned && chosenItem.itemId > 0) {
+                consumeProjectedInventory(cursor, chosenItem.itemId);
+            }
             if (chosenItem.cost > 0) cursor.money = Math.max(0, cursor.money - chosenItem.cost);
+
+            if (chosenAct !== 'freeze') {
+                cursor.fatigue = sim.fatigue;
+                cursor.stress = sim.stress;
+                const tourneyWeeks = chosenAct === 'tournament' ? 3 : 0;
+                cursor.lifespan = Math.max(1, cursor.lifespan - 1 - tourneyWeeks - (sim.extraWeeksLost || 0));
+                cursor.age = (cursor.age || 0) + 1;
+                if (cursor.week !== null && cursor.week !== undefined && Number.isFinite(Number(cursor.week))) {
+                    cursor.week = Number(cursor.week) + 1;
+                }
+                const nextStageMeta = calcLifeStageFromLifespan(cursor.lifespan, cursor.initialLifespan, cursor.lifeType);
+                cursor.lifeStage = nextStageMeta.stage;
+                cursor.lifeStageInfo = nextStageMeta.stageInfo;
+            }
         }
         return weeks;
     }
@@ -1014,11 +1194,15 @@
         if (state.form <= -20 && state.money >= 100 && state.itemDislike !== 2) {
             pickedFood = { id: 2, name: 'Meat', cost: 100, reason: 'Recupera peso' };
         } else if (state.form >= 25) {
-            pickedFood = state.itemDislike !== 0
-                ? { id: 0, name: 'Potato', cost: 0, reason: 'Controla peso' }
-                : { id: 3, name: 'Milk', cost: 20, reason: 'Controla peso' };
+            if (state.itemDislike !== 0) {
+                pickedFood = { id: 0, name: 'Potato', cost: 0, reason: 'Emagrece (-1 Forma)' };
+            } else if (state.itemDislike !== 4 && state.money >= 150) {
+                pickedFood = { id: 4, name: 'Cup Jelly', cost: 150, reason: 'Emagrece (-3 Forma)' };
+            } else {
+                pickedFood = { id: 0, name: 'Potato', cost: 0, reason: 'Controla peso' };
+            }
         } else if (state.itemDislike !== 5 && state.money >= 800) {
-            pickedFood = { id: 5, name: 'Tablets', cost: 200, reason: '-15 estresse/mes' };
+            pickedFood = { id: 5, name: 'Tablets', cost: 200, reason: '-13 estresse/mes' };
         } else if (state.itemDislike !== 1 && state.money >= 250) {
             pickedFood = { id: 1, name: 'Fish', cost: 50, reason: 'Equilibrada' };
         } else if (state.itemDislike !== 3 && state.money >= 100) {
@@ -1029,7 +1213,7 @@
 
         const monthlyFood = {
             ...pickedFood,
-            isFeedWeek: calendar.isFeedWeek,
+            isFeedWeek: Boolean(calendar.fromGameWeek && calendar.isFeedWeek),
             isPreferred: pickedFood.id === state.itemLike
         };
 
@@ -1074,6 +1258,7 @@
 
         const spoilerMode = options.spoilerMode === 'minmax' ? 'minmax' : 'trainer';
         const goalMode = options.goalMode === 'breeding' ? 'breeding' : 'competitive';
+        const routineMode = options.routineMode === 'no_rest' ? 'no_rest' : 'rest';
         const priorityStats = derivePriorityStats(state, options.priorityStats);
         const alignmentInfo = goalMode === 'breeding'
             ? evaluateBreedingAlignment(state, options.breedingTarget)
@@ -1122,7 +1307,7 @@
                 priority: 'critical',
                 itemId: 23,
                 title: 'Odeia Nuts Oil',
-                message: 'Rejeita Nuts Oil! O plano priorizou Lump of Ice ou descanso extra em vez de Nuts Oil.'
+                message: 'Rejeita Nuts Oil! O plano priorizou descanso (Rest) para aliviar fadiga em vez de Nuts Oil.'
             });
         } else if (state.itemDislike === 18) {
             alerts.push({
@@ -1160,7 +1345,7 @@
                 priority: 'secondary',
                 itemId: 4,
                 title: 'Forma Pesada',
-                message: 'Acima do peso ideal; evite abusar de doces/Cup Jelly fora de hora.'
+                message: 'Acima do peso ideal; evite excesso de comidas pesadas (Meat/Milk) e doces.'
             });
         }
 
@@ -1220,9 +1405,8 @@
         }
 
         // 5. Decisao Nao-Linear Estilo GPS
-        const lightBestItem = chooseBestWeeklyItem(state, 'light');
-        const hardBestItem = chooseBestWeeklyItem(state, 'hard');
-        const restBestItem = chooseBestWeeklyItem(state, 'rest');
+        const policy = getRoutinePolicy(state, routineMode, null);
+        const { lightBestItem, hardBestItem, restBestItem } = policy;
 
         const rankedAll = rankDrills(
             state,
@@ -1245,6 +1429,13 @@
             });
         }
 
+        const lightFailPct = topLight?.forecast ? topLight.forecast.failPct : 0;
+        const lightSim = lightBestItem.sim || simulateActionOutcome(state, 0, 'light');
+        const isPrimePhase = state.lifeStage === 4 || state.lifeStage === 5;
+        const coveredByWeeklyItem = lightBestItem.itemId > 0 && lightSim.li < 55 && state.stress < 28 && (lightBestItem.owned || isPrimePhase);
+        const needsRecovery = policy.needsRecovery
+            || (routineMode === 'rest' && !coveredByWeeklyItem && lightFailPct >= 25 && (state.fatigue >= 35 || state.stress >= 20));
+
         let mode = 'train';
         let severity = 'safe';
         let headline = '';
@@ -1253,21 +1444,16 @@
         let chosenItem = lightBestItem;
         let recommendedDrill = topLight;
 
-        const needsRecovery = currentLI.li >= 70
-            || state.fatigue >= 65
-            || state.stress >= 35
-            || (lightBestItem.sim && lightBestItem.sim.li >= 70);
-
-        if (needsRecovery) {
-            mode = 'recovery';
+        if (state.lifespan > 0 && state.lifespan <= 8) {
+            mode = 'freeze_ready';
             severity = 'critical';
-            actionType = 'rest';
-            chosenItem = restBestItem;
+            actionType = 'freeze';
+            chosenItem = { itemId: 0, label: 'Nenhum item necessario', cost: 0 };
             recommendedDrill = null;
-            headline = 'Recuperacao Imediata: Restar esta semana';
+            headline = 'Fim de Vida Iminente: Congelar na Geladeira agora!';
             reason = spoilerMode === 'minmax'
-                ? `LI atual em ${currentLI.li} (Fadiga ${state.fatigue}, Estresse ${state.stress}) — seguir treinando queimaria semanas extras de vida.`
-                : 'Cansaço e tensao acumulados passaram do ponto seguro. Descanse agora para proteger a vida util antes de retomar o treino.';
+                ? `Restam apenas ${state.lifespan} semanas de vida — nao arrisque drills ou torneios antes de congelar para preservacao/cruza.`
+                : 'Seu monstro esta nos ultimos dias de vida. Congele na Geladeira imediatamente para nao perde-lo.';
         } else if (goalMode === 'breeding' && alignmentInfo && alignmentInfo.matches >= 6) {
             mode = 'freeze_ready';
             severity = 'gold';
@@ -1277,13 +1463,33 @@
             headline = `Alinhamento 6/6 concluido para ${alignmentInfo.childMain}!`;
             reason = 'A ordem genética ja bate 100% com o alvo. Hora ideal de congelar na Geladeira para nao perder o alinhamento.';
         } else if (unmaxedStats.length === 0 || rankedAll.every(d => d.isCapped)) {
-            mode = 'maxed_out';
-            severity = 'gold';
-            actionType = 'tournament';
-            chosenItem = { itemId: 0, label: 'Nenhum item necessario', cost: 0 };
+            if (state.fatigue >= 70) {
+                mode = 'recovery';
+                severity = 'critical';
+                actionType = 'rest';
+                chosenItem = restBestItem;
+                recommendedDrill = null;
+                headline = 'Recuperacao antes do Torneio: Restar esta semana';
+                reason = 'Atributos ja estao em 999, mas a fadiga esta muito alta para competir com seguranca.';
+            } else {
+                mode = 'maxed_out';
+                severity = 'gold';
+                actionType = 'tournament';
+                chosenItem = { itemId: 0, label: 'Nenhum item necessario', cost: 0 };
+                recommendedDrill = null;
+                headline = 'Atributos no Maximo (999/999)! Foque em Torneios ou Congele';
+                reason = 'Todos os atributos treinaveis bateram o teto de 999. Nao gaste semanas em drills — conquiste o Hall of Fame ou congele.';
+            }
+        } else if (needsRecovery) {
+            mode = 'recovery';
+            severity = 'critical';
+            actionType = 'rest';
+            chosenItem = restBestItem;
             recommendedDrill = null;
-            headline = 'Atributos no Maximo (999/999)! Foque em Torneios ou Congele';
-            reason = 'Todos os atributos treinaveis bateram o teto de 999. Nao gaste semanas em drills — conquiste o Hall of Fame ou congele.';
+            headline = 'Recuperacao Imediata: Restar esta semana';
+            reason = spoilerMode === 'minmax'
+                ? `LI atual em ${currentLI.li} (Fadiga ${state.fatigue}, Estresse ${state.stress}) — seguir treinando queimaria semanas extras de vida.`
+                : 'Cansaço e tensao acumulados passaram do ponto seguro. Descanse agora para proteger a vida util antes de retomar o treino.';
         } else if (state.lifeStageInfo.phase === 'decline') {
             mode = 'decline';
             severity = 'warn';
@@ -1300,7 +1506,7 @@
                 headline = `Fase de Declinio: Focar Torneios ou ${topLight.name}`;
                 reason = 'Ganhos de treino estao baixos nesta fase; priorize fechar torneios de Rank ou manter forma com Light Drill seguro.';
             }
-        } else if (state.lifeStageInfo.phase === 'early' && currentLI.li < 30 && goalMode === 'competitive' && state.money >= 1500) {
+        } else if ((state.lifeStage === 1 || state.lifeStage === 2) && currentLI.li < 30 && goalMode === 'competitive' && state.money >= 2000) {
             mode = 'errantry_window';
             severity = 'info';
             actionType = 'light';
@@ -1350,12 +1556,27 @@
             }
         }
 
-        const projection = buildThreeWeekProjection(state, chosenItem, actionType, recommendedDrill, { priorityStats: options.priorityStats, goalMode, breedingTarget: options.breedingTarget }, spoilerMode);
-        const afterOutcome = simulateActionOutcome(
+        const projection = buildThreeWeekProjection(
             state,
-            chosenItem.itemId || 0,
-            actionType === 'freeze' ? 'rest' : actionType
+            chosenItem,
+            actionType,
+            recommendedDrill,
+            { priorityStats: options.priorityStats, goalMode, routineMode, breedingTarget: options.breedingTarget },
+            spoilerMode
         );
+        const afterOutcome = actionType === 'freeze'
+            ? {
+                itemId: 0,
+                itemName: 'Nenhum',
+                actionType: 'freeze',
+                fatigue: state.fatigue,
+                stress: state.stress,
+                li: currentLI.li,
+                extraWeeksLost: 0,
+                zone: currentLI.zone,
+                zoneLabel: currentLI.zoneLabel
+            }
+            : simulateActionOutcome(state, chosenItem.itemId || 0, actionType);
 
         let recForecast = null;
         if (recommendedDrill && (actionType === 'hard' || actionType === 'light')) {
@@ -1428,6 +1649,7 @@
             ready: true,
             spoilerMode,
             goalMode,
+            routineMode,
             monster: state,
             mode,
             severity,
@@ -1633,7 +1855,6 @@
             if (simAct === 'hard') formVal -= 3;
             else if (simAct === 'light') formVal -= 1;
             else formVal += 3;
-            if (simItem === 4) formVal += 2;
             if (m.age % 4 === 0) formVal += 2;
             m.form = Math.max(-100, Math.min(100, formVal));
 

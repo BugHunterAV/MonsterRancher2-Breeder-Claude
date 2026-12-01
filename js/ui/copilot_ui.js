@@ -38,6 +38,7 @@
             wsUrl: c.wsUrl,
             spoilerMode: c.spoilerMode,
             goalMode: c.goalMode,
+            routineMode: c.routineMode,
             secondScreen: c.secondScreen,
             mockScenario: c.mockScenario,
             breedingTarget: c.breedingTarget
@@ -52,6 +53,7 @@
         if (typeof saved.wsUrl === 'string' && saved.wsUrl.trim()) c.wsUrl = saved.wsUrl.trim();
         if (saved.spoilerMode === 'minmax' || saved.spoilerMode === 'trainer') c.spoilerMode = saved.spoilerMode;
         if (saved.goalMode === 'breeding' || saved.goalMode === 'competitive') c.goalMode = saved.goalMode;
+        if (saved.routineMode === 'no_rest' || saved.routineMode === 'rest') c.routineMode = saved.routineMode;
         c.secondScreen = Boolean(saved.secondScreen);
         if (typeof saved.mockScenario === 'string') c.mockScenario = saved.mockScenario;
         if (saved.breedingTarget && MONSTER_DATA[saved.breedingTarget.childMain]) {
@@ -423,6 +425,7 @@
         advanceMockSnapshot(snap, {
             spoilerMode: appState.copilot.spoilerMode,
             goalMode: appState.copilot.goalMode,
+            routineMode: appState.copilot.routineMode,
             breedingTarget: appState.copilot.breedingTarget
         }, steps);
         updateConnectionBadge('mock', `DEMO · ${snap.monster.name} (Sem ${snap.game?.week ?? '-'})`, 'DEMO');
@@ -488,6 +491,9 @@
         document.querySelectorAll('[data-cop-goal]').forEach(btn => {
             btn.classList.toggle('active', btn.dataset.copGoal === c.goalMode);
         });
+        document.querySelectorAll('[data-cop-routine]').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.copRoutine === c.routineMode);
+        });
 
         const box = $('cop-breeding-box');
         if (box) box.style.display = c.goalMode === 'breeding' ? '' : 'none';
@@ -506,6 +512,7 @@
         const ev = evaluateCopilot(c.snapshot, {
             spoilerMode: c.spoilerMode,
             goalMode: c.goalMode,
+            routineMode: c.routineMode,
             breedingTarget: c.breedingTarget
         });
         c.lastEvaluation = ev;
@@ -685,6 +692,7 @@
         }
 
         if (forecastBoxEl) {
+            const wasForecastOpen = forecastBoxEl.open;
             if (f && !f.isRecovery) {
                 const reasonsHtml = (f.reasons || []).map(r => `
                     <span class="cop-factor-chip is-${escapeHTML(r.impact)}">
@@ -711,6 +719,7 @@
                         </div>
                     </div>
                 `;
+                forecastBoxEl.open = wasForecastOpen;
             } else if (f && f.isRecovery) {
                 forecastBoxEl.style.display = '';
                 forecastBoxEl.innerHTML = `
@@ -733,9 +742,11 @@
                         </div>
                     </div>
                 `;
+                forecastBoxEl.open = wasForecastOpen;
             } else {
                 forecastBoxEl.style.display = 'none';
                 forecastBoxEl.innerHTML = '';
+                forecastBoxEl.open = false;
             }
         }
 
@@ -1034,12 +1045,21 @@
     function renderProjectionList(projection, spoilerMode) {
         const el = $('cop-projection-list');
         if (!el) return;
+        const zoneLabels = {
+            safe: 'Seguro',
+            caution: 'Atencao',
+            danger: 'No Limite',
+            critical: 'Perde Vida'
+        };
         el.innerHTML = (projection || []).map(step => {
             const itemIco = typeof GameIcons !== 'undefined' ? GameIcons.item(step.itemId, 24) : '';
             const actIco = typeof GameIcons !== 'undefined' ? GameIcons.action(step.drillId, 24) : '';
             const estPart = step.gainSummary
                 ? `<span class="cop-proj-est">${escapeHTML(step.gainSummary)}${step.failPct !== null && step.failPct !== undefined ? ` · Falha ~${step.failPct}%` : ''}</span>`
                 : '';
+            const zoneText = spoilerMode === 'minmax' && step.afterLI !== null
+                ? `LI ${step.afterLI}`
+                : (zoneLabels[step.afterZone] || 'Atencao');
             return `
                 <div class="cop-proj-row">
                     <div class="cop-proj-week">${escapeHTML(step.title)}</div>
@@ -1050,7 +1070,7 @@
                         ${estPart}
                     </div>
                     <div class="cop-proj-zone is-${escapeHTML(step.afterZone)}">
-                        ${spoilerMode === 'minmax' && step.afterLI !== null ? `LI ${step.afterLI}` : (step.afterZone === 'safe' ? 'Seguro' : 'Atencao')}
+                        ${escapeHTML(zoneText)}
                     </div>
                 </div>
             `;
@@ -1064,7 +1084,7 @@
         const goldStatus = m.usedPeachGold ? 'Ja usado' : (m.invIds.has(26) ? 'Na bolsa!' : 'Disponivel');
         const silverStatus = m.usedPeachSilver ? 'Ja usado' : (m.invIds.has(27) ? 'Na bolsa!' : 'Disponivel');
 
-        const keyIds = [7, 23, 18, 8, 5, 4];
+        const keyIds = [23, 18, 7, 8, 9];
         const ownedCounts = new Map();
         (m.inventory || []).forEach(it => {
             const id = Number(it?.id ?? it);
@@ -1080,6 +1100,10 @@
                 </div>
             `;
         }).join('');
+
+        const emptyBagText = m.inventoryKnown === false
+            ? 'Bolsa nao disponivel no modo Save (use Ao Vivo para ler itens).'
+            : 'Nenhum item semanal (Nuts Oil ou Mint Leaf) na bolsa.';
 
         card.innerHTML = `
             <div class="cop-section-title">
@@ -1097,7 +1121,7 @@
                 </div>
             </div>
             <div class="cop-bag-chips">
-                ${bagChips || '<span class="cop-bag-empty">Nenhum item de treino (Nuts Oil, Mint Leaf, Gemini Pot) detectado na bolsa.</span>'}
+                ${bagChips || `<span class="cop-bag-empty">${escapeHTML(emptyBagText)}</span>`}
             </div>
         `;
     }
@@ -1145,6 +1169,11 @@
 
         const drillsEl = $('cop-drills-list');
         if (drillsEl) {
+            const openDrillIds = new Set(
+                Array.from(drillsEl.querySelectorAll('.cop-drill-card[open]'))
+                    .map(el => el.dataset.drillId)
+                    .filter(Boolean)
+            );
             drillsEl.innerHTML = (ev.rankedDrills || []).map((d, idx) => {
                 const f = d.forecast;
                 const gainTxt = f
@@ -1169,9 +1198,10 @@
                 const tipsHtml = f && f.tips && f.tips.length
                     ? f.tips.map(t => `<li>${escapeHTML(t)}</li>`).join('')
                     : '<li>Treino equilibrado para o estado atual.</li>';
+                const openAttr = openDrillIds.has(d.id) ? ' open' : '';
 
                 return `
-                    <details class="cop-drill-card ${idx === 0 && !d.isCapped ? 'is-top' : ''} ${d.isCapped ? 'is-capped' : ''}">
+                    <details class="cop-drill-card ${idx === 0 && !d.isCapped ? 'is-top' : ''} ${d.isCapped ? 'is-capped' : ''}" data-drill-id="${escapeHTML(d.id)}"${openAttr}>
                         <summary class="cop-drill-summary">
                             <div class="cop-drill-name">
                                 ${typeof GameIcons !== 'undefined' ? GameIcons.action(d.id, 24) : ''}
@@ -1351,6 +1381,15 @@
             const btn = e.target.closest('[data-cop-goal]');
             if (!btn) return;
             appState.copilot.goalMode = btn.dataset.copGoal;
+            persistCopilotPrefs();
+            syncCopilotControlsUI();
+            renderCopilotDashboard();
+        });
+
+        $('cop-routine-control')?.addEventListener('click', e => {
+            const btn = e.target.closest('[data-cop-routine]');
+            if (!btn) return;
+            appState.copilot.routineMode = btn.dataset.copRoutine;
             persistCopilotPrefs();
             syncCopilotControlsUI();
             renderCopilotDashboard();
