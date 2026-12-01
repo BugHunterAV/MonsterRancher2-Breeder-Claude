@@ -296,6 +296,8 @@ def parse_monster_block(raw: bytes) -> dict | None:
     fatigue = raw[0x23]
     fame = raw[0x24]
     stress = struct.unpack_from("<b", raw, 0x27)[0]
+    if fatigue > 120 or stress < -50 or stress > 120:
+        return None
     loyal_spoil = raw[0x28]
     loyal_fear = raw[0x29]
     form_raw = struct.unpack_from("<b", raw, 0x2A)[0]

@@ -248,7 +248,7 @@
                         ${STAT_ABBR.map((ab, i) => `
                             <div>
                                 <label>${ab}</label>
-                                <input type="number" name="stat_${i}" min="0" max="999" value="${m.stats[i]}">
+                                <input type="number" name="stat_${i}" min="1" max="999" value="${m.stats[i]}">
                             </div>
                         `).join('')}
                     </div>
@@ -447,13 +447,30 @@
                 }
             });
 
+            freezerList.addEventListener('input', e => {
+                const statInp = e.target.closest('input[name^="stat_"]');
+                if (!statInp) return;
+                const raw = String(statInp.value ?? '').trim();
+                if (raw === '') return;
+                const n = Math.floor(Number(raw));
+                if (!Number.isFinite(n) || n < 0) statInp.value = '1';
+                else if (n > 999) statInp.value = '999';
+            });
+
+            freezerList.addEventListener('change', e => {
+                const statInp = e.target.closest('input[name^="stat_"]');
+                if (!statInp) return;
+                const n = Math.floor(Number(statInp.value));
+                statInp.value = String(Number.isFinite(n) ? Math.max(1, Math.min(999, n)) : 1);
+            });
+
             freezerList.addEventListener('submit', e => {
                 const form = e.target.closest('.freezer-edit-form');
                 if (!form) return;
                 e.preventDefault();
                 const id = form.dataset.editId;
                 const fd = new FormData(form);
-                const stats = [0, 1, 2, 3, 4, 5].map(i => clampStat(fd.get(`stat_${i}`)));
+                const stats = [0, 1, 2, 3, 4, 5].map(i => Math.max(1, clampStat(fd.get(`stat_${i}`))));
                 const tags = String(fd.get('tags') || '')
                     .split(',')
                     .map(t => t.trim())

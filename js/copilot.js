@@ -52,20 +52,36 @@
         { id: 'Swim', name: 'Swim', type: 'hard', primary: 5, secondary: 0, penalty: 2, fatigue: 15, stress: 12, motivKey: 'Swim', swimBug: true }
     ];
 
+    const STAT_CAP = 999;
+    const STAT_NEAR_CAP = 985;
+
     const ITEM_CATALOG = {
-        0: { id: 0, name: 'Potato', cost: 0, role: 'food' },
-        1: { id: 1, name: 'Fish', cost: 50, role: 'food' },
-        2: { id: 2, name: 'Meat', cost: 100, role: 'food' },
-        3: { id: 3, name: 'Milk', cost: 20, role: 'food' },
+        0: { id: 0, name: 'Potato', cost: 0, role: 'food', label: 'Potato' },
+        1: { id: 1, name: 'Fish', cost: 50, role: 'food', label: 'Fish' },
+        2: { id: 2, name: 'Meat', cost: 100, role: 'food', label: 'Meat' },
+        3: { id: 3, name: 'Milk', cost: 20, role: 'food', label: 'Milk' },
         4: { id: 4, name: 'Cup Jelly', cost: 30, role: 'stress', stressDelta: -4, fatigueDelta: 0, label: 'Cup Jelly' },
         5: { id: 5, name: 'Tablets', cost: 200, role: 'monthly', stressDelta: -15, fatigueDelta: 0, label: 'Tablets' },
+        6: { id: 6, name: 'Sculpture', cost: 300, role: 'special', label: 'Sculpture' },
         7: { id: 7, name: "Gemini's Pot", cost: 2000, role: 'passive', stressReduction: 3, label: "Gemini's Pot" },
         8: { id: 8, name: 'Lump of Ice', cost: 300, role: 'fatigue', stressDelta: 0, fatigueDelta: -20, label: 'Lump of Ice' },
+        9: { id: 9, name: 'Fire Stone', cost: 500, role: 'special', label: 'Fire Stone' },
+        14: { id: 14, name: 'Mango', cost: 500, role: 'food', label: 'Mango' },
+        15: { id: 15, name: 'Candy', cost: 50, role: 'food', label: 'Candy' },
+        16: { id: 16, name: 'Smoked Snake', cost: 150, role: 'food', label: 'Smoked Snake' },
+        17: { id: 17, name: 'Apple Cake', cost: 200, role: 'food', label: 'Apple Cake' },
         18: { id: 18, name: 'Mint Leaf', cost: 300, role: 'stress', stressMult: 0.5, fatigueDelta: 0, label: 'Mint Leaf' },
+        19: { id: 19, name: 'Powder', cost: 100, role: 'special', label: 'Powder' },
+        20: { id: 20, name: 'Sweet Jelly', cost: 150, role: 'food', label: 'Sweet Jelly' },
+        21: { id: 21, name: 'Sour Jelly', cost: 150, role: 'food', label: 'Sour Jelly' },
+        22: { id: 22, name: "Crab's Claw", cost: 300, role: 'special', label: "Crab's Claw" },
         23: { id: 23, name: 'Nuts Oil', cost: 500, role: 'fatigue', stressDelta: 0, fatigueDelta: -28, label: 'Nuts Oil' },
+        25: { id: 25, name: 'Star Prune', cost: 300, role: 'special', label: 'Star Prune' },
         26: { id: 26, name: 'Golden Peach', cost: 0, role: 'peach', lifespanBonus: 50, label: 'Golden Peach' },
         27: { id: 27, name: 'Silver Peach', cost: 0, role: 'peach', lifespanBonus: 25, label: 'Silver Peach' },
-        30: { id: 30, name: 'Magic Banana', cost: 1000, role: 'special', label: 'Magic Banana' }
+        30: { id: 30, name: 'Magic Banana', cost: 1000, role: 'special', label: 'Magic Banana' },
+        130: { id: 130, name: 'None', cost: 0, role: 'none', label: 'Nenhum' },
+        255: { id: 255, name: 'None', cost: 0, role: 'none', label: 'Nenhum' }
     };
 
     function calcLifespanIndex(fatigue, stress) {
@@ -100,7 +116,7 @@
         const variation = getVariation ? getVariation(m.main, sub) : null;
         const fallbackGains = get_combined_gains ? get_combined_gains(m.main, sub) : MONSTER_DATA[m.main].gains.slice();
         const rawStats = Array.isArray(m.stats) && m.stats.length === 6
-            ? m.stats.map(v => Math.max(0, Math.min(999, Math.floor(Number(v) || 0))))
+            ? m.stats.map(v => Math.max(1, Math.min(999, Math.floor(Number(v) || 1))))
             : (variation ? variation.baseline.slice() : MONSTER_DATA[m.main].baseline.slice());
 
         const growthRates = Array.isArray(m.growthRates) && m.growthRates.length === 6
@@ -162,6 +178,11 @@
 
         if (effItem === 23) {
             f = Math.max(0, f - 28);
+            // Bonus oficial MR2: Arrow Head, Henger e Durahan reduzem 20% do estresse com Nuts Oil
+            const nutsOilBonusBreeds = new Set(['Arrow Head', 'Henger', 'Durahan']);
+            if (nutsOilBonusBreeds.has(state.main) || nutsOilBonusBreeds.has(state.sub)) {
+                s = Math.floor(s * 0.8);
+            }
         } else if (effItem === 8) {
             f = Math.max(0, f - 20);
         } else if (effItem === 18) {
@@ -208,14 +229,23 @@
     }
 
     function derivePriorityStats(state, userPriority) {
+        const unmaxed = [0, 1, 2, 3, 4, 5].filter(i => state.stats[i] < STAT_CAP);
+        if (!unmaxed.length) return [];
+
         if (Array.isArray(userPriority) && userPriority.length > 0) {
-            return userPriority.filter(idx => idx >= 0 && idx <= 5);
+            const validOpen = userPriority.filter(idx => idx >= 0 && idx <= 5 && state.stats[idx] < STAT_CAP);
+            if (validOpen.length > 0) return validOpen;
         }
-        const indices = [0, 1, 2, 3, 4, 5].sort((a, b) => {
-            if (state.growthRates[b] !== state.growthRates[a]) return state.growthRates[b] - state.growthRates[a];
-            return state.stats[b] - state.stats[a];
+
+        // Reorganiza automaticamente para atributos < 999 priorizando melhor ganho + utilidade (LIF/SKI)
+        const utilityBoost = { 0: 0.4, 1: 0.1, 2: 0.1, 3: 0.45, 4: 0.25, 5: 0.2 };
+        const sortedOpen = unmaxed.slice().sort((a, b) => {
+            const scoreA = state.growthRates[a] + (utilityBoost[a] || 0);
+            const scoreB = state.growthRates[b] + (utilityBoost[b] || 0);
+            if (scoreB !== scoreA) return scoreB - scoreA;
+            return state.stats[a] - state.stats[b];
         });
-        return indices.slice(0, 3);
+        return sortedOpen.slice(0, 3);
     }
 
     function evaluateBreedingAlignment(state, breedingTarget) {
@@ -239,7 +269,8 @@
                     abbr: STAT_ABBR[targetIdx],
                     gapPositions: currentPos - pos,
                     currentRank: currentPos + 1,
-                    targetRank: pos + 1
+                    targetRank: pos + 1,
+                    capped: state.stats[targetIdx] >= STAT_CAP
                 });
             } else if (pos <= 2 && currentPos === pos) {
                 protectStats.push(targetIdx);
@@ -262,15 +293,23 @@
         const priSet = new Set(priorityStats);
         const neededMap = new Map();
         if (alignmentInfo) {
-            alignmentInfo.neededStats.forEach(item => neededMap.set(item.statIndex, item.gapPositions));
+            alignmentInfo.neededStats.forEach(item => {
+                if (!item.capped) neededMap.set(item.statIndex, item.gapPositions);
+            });
         }
         const protectSet = new Set(alignmentInfo ? alignmentInfo.protectStats : []);
 
-        const avgStat = state.stats.reduce((acc, v) => acc + v, 0) / 6;
+        const openStats = [0, 1, 2, 3, 4, 5].filter(i => state.stats[i] < STAT_CAP);
+        const avgStat = openStats.length
+            ? openStats.reduce((acc, idx) => acc + state.stats[idx], 0) / openStats.length
+            : STAT_CAP;
+        const hasOtherOpenBelowNearCap = openStats.some(idx => state.stats[idx] < STAT_NEAR_CAP);
         const candidates = DRILLS.filter(d => allowedType === 'both' || d.type === allowedType);
 
         return candidates.map(drill => {
             let score = 0;
+            const pVal = state.stats[drill.primary];
+            const isCapped = pVal >= STAT_CAP;
             const pGain = state.growthRates[drill.primary] || 1;
             const sGain = drill.secondary !== null ? (state.growthRates[drill.secondary] || 1) : 0;
 
@@ -278,46 +317,66 @@
             const effectivePrimaryGain = drill.swimBug ? (state.growthRates[0] || 1) : pGain;
             const effectiveSecondaryGain = drill.swimBug ? (state.growthRates[5] || 1) : sGain;
 
-            if (alignmentInfo && neededMap.size > 0) {
-                const needPrimary = neededMap.get(drill.primary) || 0;
-                const needSec = drill.secondary !== null ? (neededMap.get(drill.secondary) || 0) : 0;
-                score += needPrimary * 35 + needSec * 12;
-                score += effectivePrimaryGain * 6;
-                if (drill.penalty !== null && protectSet.has(drill.penalty)) {
-                    score -= 40;
-                }
-                if (drill.penalty !== null && neededMap.has(drill.penalty)) {
-                    score -= 35;
-                }
+            if (isCapped) {
+                score = -999;
             } else {
-                score += effectivePrimaryGain * 16;
-                score += effectiveSecondaryGain * 5;
-                if (priSet.has(drill.primary)) score += 22;
-                if (drill.secondary !== null && priSet.has(drill.secondary)) score += 8;
-                if (drill.type === 'hard') score += 10;
+                if (alignmentInfo && neededMap.size > 0) {
+                    const needPrimary = neededMap.get(drill.primary) || 0;
+                    const needSec = (drill.secondary !== null && state.stats[drill.secondary] < STAT_CAP)
+                        ? (neededMap.get(drill.secondary) || 0)
+                        : 0;
+                    score += needPrimary * 35 + needSec * 12;
+                    score += effectivePrimaryGain * 6;
+                    if (drill.penalty !== null && protectSet.has(drill.penalty)) {
+                        score -= 45;
+                    }
+                    if (drill.penalty !== null && neededMap.has(drill.penalty)) {
+                        score -= 40;
+                    }
+                } else {
+                    score += effectivePrimaryGain * 16;
+                    if (drill.secondary !== null && state.stats[drill.secondary] < STAT_CAP) {
+                        score += effectiveSecondaryGain * 5;
+                    }
+                    if (priSet.has(drill.primary)) score += 24;
+                    if (drill.secondary !== null && state.stats[drill.secondary] < STAT_CAP && priSet.has(drill.secondary)) score += 8;
+                    if (drill.type === 'hard') score += 10;
 
-                if (drill.penalty !== null) {
-                    if (priSet.has(drill.penalty)) score -= 28;
-                    else if (state.growthRates[drill.penalty] >= 4) score -= 10;
+                    if (drill.penalty !== null) {
+                        if (priSet.has(drill.penalty)) score -= 28;
+                        else if (state.growthRates[drill.penalty] >= 4) score -= 10;
+                    }
+
+                    // Compensa LIF ou SKI muito defasados
+                    if (drill.primary === 0 && state.stats[0] < avgStat * 0.65) score += 14;
+                    if (drill.primary === 3 && state.stats[3] < avgStat * 0.72) score += 14;
                 }
 
-                // Compensa LIF ou SKI muito defasados
-                if (drill.primary === 0 && state.stats[0] < avgStat * 0.65) score += 14;
-                if (drill.primary === 3 && state.stats[3] < avgStat * 0.72) score += 14;
-            }
+                // Protege stats ja maximizados ou quase maximizados contra queda de Hard Drill
+                if (drill.penalty !== null) {
+                    const penVal = state.stats[drill.penalty];
+                    if (penVal >= 950) score -= 55;
+                    else if (penVal >= 850 && priSet.has(drill.penalty)) score -= 35;
+                }
 
-            if (state.stats[drill.primary] >= 980) score -= 50;
-            const motiv = Number(state.motivation[drill.motivKey] || 50);
-            score += (motiv - 50) * 0.15;
+                // Evita desperdiçar Hard Drill quando o stat ja esta encostando em 999
+                if (pVal >= STAT_NEAR_CAP && hasOtherOpenBelowNearCap) {
+                    score -= (drill.type === 'hard' ? 35 : 15);
+                }
+
+                const motiv = Number(state.motivation[drill.motivKey] || 50);
+                score += (motiv - 50) * 0.15;
+            }
 
             return {
                 ...drill,
+                isCapped,
                 score: Math.round(score),
                 primaryAbbr: STAT_ABBR[drill.primary],
                 secondaryAbbr: drill.secondary !== null ? STAT_ABBR[drill.secondary] : null,
                 penaltyAbbr: drill.penalty !== null ? STAT_ABBR[drill.penalty] : null,
                 primaryGrade: GAIN_TO_GRADE[effectivePrimaryGain] || 'C',
-                motivation: motiv
+                motivation: Number(state.motivation[drill.motivKey] || 50)
             };
         }).sort((a, b) => b.score - a.score);
     }
@@ -380,17 +439,25 @@
         return best;
     }
 
-    function buildThreeWeekProjection(state, firstItem, firstAction, firstDrill, rankedDrills, spoilerMode) {
+    function buildThreeWeekProjection(state, firstItem, firstAction, firstDrill, options, spoilerMode) {
         const weeks = [];
         let cursor = {
             ...state,
+            stats: state.stats.slice(),
             invIds: new Set(state.invIds)
         };
 
         for (let step = 0; step < 3; step++) {
-            const act = step === 0 ? firstAction : null;
+            const openStats = [0, 1, 2, 3, 4, 5].filter(i => cursor.stats[i] < STAT_CAP);
+            const stepPriority = derivePriorityStats(cursor, options.priorityStats);
+            const stepAlign = options.goalMode === 'breeding'
+                ? evaluateBreedingAlignment(cursor, options.breedingTarget)
+                : null;
+            const stepRanked = rankDrills(cursor, 'both', stepPriority, stepAlign);
+
             let chosenItem;
-            let chosenAct = act;
+            let chosenAct = step === 0 ? firstAction : null;
+            let chosenDrill = step === 0 ? firstDrill : null;
             let drillLabel = '';
             let drillId = chosenAct;
 
@@ -399,34 +466,49 @@
             } else {
                 cursor.itemUsed = false;
                 const liNow = calcLifespanIndex(cursor.fatigue, cursor.stress);
-                if (liNow.li >= 68 || cursor.fatigue >= 62 || cursor.stress >= 32) {
+                if (!openStats.length || stepRanked.every(d => d.isCapped)) {
+                    chosenAct = (options.goalMode === 'breeding' && stepAlign && stepAlign.matches >= 6) ? 'freeze' : 'tournament';
+                    chosenItem = { itemId: 0, label: 'Nenhum item necessario', cost: 0 };
+                    chosenDrill = null;
+                } else if (liNow.li >= 68 || cursor.fatigue >= 62 || cursor.stress >= 32) {
                     chosenAct = 'rest';
                     chosenItem = chooseBestWeeklyItem(cursor, 'rest');
+                    chosenDrill = null;
                 } else {
-                    const tryHard = cursor.lifeStageInfo.phase === 'prime' || cursor.lifeStageInfo.phase === 'pre_prime';
+                    const bestHard = stepRanked.find(d => d.type === 'hard' && !d.isCapped);
+                    const bestLight = stepRanked.find(d => d.type === 'light' && !d.isCapped) || stepRanked[0];
+                    const tryHard = Boolean(
+                        bestHard
+                        && (cursor.lifeStageInfo.phase === 'prime' || cursor.lifeStageInfo.phase === 'pre_prime')
+                        && bestHard.score >= (bestLight ? bestLight.score - 5 : -999)
+                    );
                     const hardItem = tryHard ? chooseBestWeeklyItem(cursor, 'hard') : null;
                     if (hardItem && hardItem.sim && hardItem.sim.li < 70 && cursor.money >= 500) {
                         chosenAct = 'hard';
                         chosenItem = hardItem;
+                        chosenDrill = bestHard;
                     } else {
                         chosenAct = 'light';
                         chosenItem = chooseBestWeeklyItem(cursor, 'light');
+                        chosenDrill = bestLight;
                     }
                 }
             }
 
-            if (chosenAct === 'hard') {
-                const bestHard = (step === 0 && firstDrill && firstDrill.type === 'hard')
-                    ? firstDrill
-                    : (rankedDrills.find(d => d.type === 'hard') || rankedDrills[0]);
-                drillId = bestHard ? bestHard.id : 'Pull';
-                drillLabel = `Hard: ${bestHard.name} (+${bestHard.primaryAbbr})`;
-            } else if (chosenAct === 'light') {
-                const bestLight = (step === 0 && firstDrill && firstDrill.type === 'light')
-                    ? firstDrill
-                    : (rankedDrills.find(d => d.type === 'light') || rankedDrills[0]);
-                drillId = bestLight ? bestLight.id : 'Shoot';
-                drillLabel = `Light: ${bestLight.name} (+${bestLight.primaryAbbr})`;
+            if (chosenAct === 'hard' && chosenDrill) {
+                drillId = chosenDrill.id;
+                drillLabel = `Hard: ${chosenDrill.name} (+${chosenDrill.primaryAbbr})`;
+                cursor.stats[chosenDrill.primary] = Math.min(STAT_CAP, cursor.stats[chosenDrill.primary] + 14);
+                if (chosenDrill.secondary !== null) {
+                    cursor.stats[chosenDrill.secondary] = Math.min(STAT_CAP, cursor.stats[chosenDrill.secondary] + 4);
+                }
+                if (chosenDrill.penalty !== null) {
+                    cursor.stats[chosenDrill.penalty] = Math.max(1, cursor.stats[chosenDrill.penalty] - 4);
+                }
+            } else if (chosenAct === 'light' && chosenDrill) {
+                drillId = chosenDrill.id;
+                drillLabel = `Light: ${chosenDrill.name} (+${chosenDrill.primaryAbbr})`;
+                cursor.stats[chosenDrill.primary] = Math.min(STAT_CAP, cursor.stats[chosenDrill.primary] + 8);
             } else if (chosenAct === 'rest') {
                 drillId = 'rest';
                 drillLabel = 'Rest (Recuperacao)';
@@ -435,10 +517,10 @@
                 drillLabel = 'Congelar na Geladeira';
             } else {
                 drillId = 'tournament';
-                drillLabel = 'Torneio ou Ajuste';
+                drillLabel = 'Torneios / Hall of Fame';
             }
 
-            const simAction = chosenAct === 'freeze' ? 'rest' : chosenAct;
+            const simAction = (chosenAct === 'freeze') ? 'rest' : chosenAct;
             const sim = simulateActionOutcome(cursor, chosenItem.itemId, simAction);
 
             weeks.push({
@@ -579,10 +661,47 @@
             });
         }
 
-        // 4. Decisao Nao-Linear Estilo GPS
+        // 4. Alertas de Fim de Vida Iminente e Teto 999
+        if (state.lifespan > 0 && state.lifespan <= 10) {
+            alerts.unshift({
+                level: 'critical',
+                priority: 'critical',
+                itemId: 0,
+                title: 'Fim de Vida Iminente',
+                message: spoilerMode === 'minmax'
+                    ? `Restam apenas ${state.lifespan} semanas de vida! Congele na Geladeira ou faca sua despedida agora.`
+                    : 'Seu monstro esta na reta final de vida! Congele na Geladeira para nao perde-lo antes da cruza.'
+            });
+        }
+
+        const unmaxedStats = [0, 1, 2, 3, 4, 5].filter(i => state.stats[i] < STAT_CAP);
+        const cappedStats = [0, 1, 2, 3, 4, 5].filter(i => state.stats[i] >= STAT_CAP);
+
+        if (cappedStats.length > 0 && unmaxedStats.length > 0) {
+            alerts.push({
+                level: 'info',
+                priority: 'secondary',
+                itemId: 0,
+                title: 'Atributos no Teto (999)',
+                message: `Ja atingiram o maximo (999): ${cappedStats.map(i => STAT_ABBR[i]).join(', ')}. Treino redirecionado automaticamente para os atributos restantes.`
+            });
+        }
+
+        if (goalMode === 'breeding' && alignmentInfo && alignmentInfo.neededStats.some(n => n.capped)) {
+            const blockedNames = alignmentInfo.neededStats.filter(n => n.capped).map(n => n.abbr).join(', ');
+            alerts.push({
+                level: 'warn',
+                priority: 'critical',
+                itemId: 0,
+                title: 'Stat Alvo Travado em 999',
+                message: `${blockedNames} ja esta em 999 e nao sobe mais. Segure os stats acima dele, troque o alvo ou congele assim mesmo.`
+            });
+        }
+
+        // 5. Decisao Nao-Linear Estilo GPS
         const rankedAll = rankDrills(state, 'both', priorityStats, alignmentInfo);
-        const topHard = rankedAll.find(d => d.type === 'hard');
-        const topLight = rankedAll.find(d => d.type === 'light');
+        const topHard = rankedAll.find(d => d.type === 'hard' && !d.isCapped) || null;
+        const topLight = rankedAll.find(d => d.type === 'light' && !d.isCapped) || rankedAll[0];
 
         if (topHard && topHard.swimBug) {
             alerts.push({
@@ -629,6 +748,14 @@
             recommendedDrill = null;
             headline = `Alinhamento 6/6 concluido para ${alignmentInfo.childMain}!`;
             reason = 'A ordem genética ja bate 100% com o alvo. Hora ideal de congelar na Geladeira para nao perder o alinhamento.';
+        } else if (unmaxedStats.length === 0 || rankedAll.every(d => d.isCapped)) {
+            mode = 'maxed_out';
+            severity = 'gold';
+            actionType = 'tournament';
+            chosenItem = { itemId: 0, label: 'Nenhum item necessario', cost: 0 };
+            recommendedDrill = null;
+            headline = 'Atributos no Maximo (999/999)! Foque em Torneios ou Congele';
+            reason = 'Todos os atributos treinaveis bateram o teto de 999. Nao gaste semanas em drills — conquiste o Hall of Fame ou congele.';
         } else if (state.lifeStageInfo.phase === 'decline') {
             mode = 'decline';
             severity = 'warn';
@@ -664,6 +791,7 @@
             // Prime, Pre-Prime ou treino normal
             const canDoHardSafely = Boolean(
                 topHard
+                && !topHard.isCapped
                 && hardBestItem.sim
                 && hardBestItem.sim.li < 70
                 && !lowBudget
@@ -694,7 +822,7 @@
             }
         }
 
-        const projection = buildThreeWeekProjection(state, chosenItem, actionType, recommendedDrill, rankedAll, spoilerMode);
+        const projection = buildThreeWeekProjection(state, chosenItem, actionType, recommendedDrill, { priorityStats: options.priorityStats, goalMode, breedingTarget: options.breedingTarget }, spoilerMode);
         const afterOutcome = simulateActionOutcome(
             state,
             chosenItem.itemId || 0,
@@ -718,8 +846,8 @@
                 initialLifespan: state.initialLifespan,
                 lifeStage: `${state.lifeStageInfo.label} (${state.lifeStage})`,
                 lifeType: state.lifeTypeInfo.label,
-                itemLike: ITEM_CATALOG[state.itemLike]?.label || `ID ${state.itemLike}`,
-                itemDislike: ITEM_CATALOG[state.itemDislike]?.label || `ID ${state.itemDislike}`,
+                itemLike: ITEM_CATALOG[state.itemLike]?.label || ITEM_CATALOG[state.itemLike]?.name || 'Nenhum',
+                itemDislike: ITEM_CATALOG[state.itemDislike]?.label || ITEM_CATALOG[state.itemDislike]?.name || 'Nenhum',
                 form: state.form,
                 loyalSpoil: state.loyalSpoil,
                 loyalFear: state.loyalFear,
@@ -766,6 +894,7 @@
     function getMockScenarios() {
         return [
             { id: 'prime_healthy', label: 'Prime + Golden Peach (Tiger/Suezo)', desc: 'No auge com Golden Peach na bolsa e energia segura.' },
+            { id: 'stat_capped_999', label: 'Stats no Teto 999 (Redistribuir)', desc: 'SKI/INT ja em 999 — Copiloto reorganiza treinos sem desperdicio.' },
             { id: 'post_error_overload', label: 'Pos-Erro / Fadiga Alta (Zuum)', desc: 'Estourou fadiga e estresse apos treino errado ou KO.' },
             { id: 'hates_tablets', label: 'Odeia Tablets (Mocchi/Plant)', desc: 'Monstro rejeita Tablets; copiloto adapta dieta.' },
             { id: 'low_budget', label: 'Orcamento Baixo + Inicio (Hare)', desc: 'Pouco dinheiro (320G) na janela inicial de Errantry.' },
@@ -813,7 +942,25 @@
             }
         };
 
-        if (scenarioId === 'post_error_overload') {
+        if (scenarioId === 'stat_capped_999') {
+            base.game.money = 24000;
+            base.monster = {
+                ...base.monster,
+                name: 'ApexTiger',
+                main: 'Tiger',
+                sub: 'Suezo',
+                age: 168,
+                stats: [420, 310, 999, 999, 992, 260],
+                lifespan: 140,
+                initialLifespan: 320,
+                fatigue: 20,
+                stress: 10,
+                growthRates: [2, 2, 4, 5, 3, 1],
+                lifeStage: 4,
+                lifeType: 2,
+                rank: 4
+            };
+        } else if (scenarioId === 'post_error_overload') {
             base.game.money = 6200;
             base.game.inventory = [{ slot: 0, id: 18, name: 'Mint Leaf' }, { slot: 1, id: 23, name: 'Nuts Oil' }];
             base.monster = {

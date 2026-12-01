@@ -510,6 +510,7 @@
             const modeLabels = {
                 recovery: 'RECUPERACAO URGENTE',
                 freeze_ready: 'PRONTO PARA CONGELAR',
+                maxed_out: 'ATRIBUTOS NO MAXIMO (999)',
                 prime_push: 'MODO PRIME — MAXIMIZAR',
                 train_hard: 'TREINO INTENSO SEGURO',
                 train_light: 'TREINO LIMPO SEGURO',
@@ -519,7 +520,7 @@
             };
             const dotClass = ev.mode === 'recovery'
                 ? 'is-critical'
-                : (ev.mode === 'prime_push' ? 'is-prime' : (ev.mode === 'freeze_ready' ? 'is-freeze' : 'is-live'));
+                : ((ev.mode === 'prime_push' || ev.mode === 'maxed_out') ? 'is-prime' : (ev.mode === 'freeze_ready' ? 'is-freeze' : 'is-live'));
             badge.innerHTML = `<span class="live-pulse-dot ${dotClass}"></span><span>${escapeHTML(modeLabels[ev.mode] || 'RECOMENDACAO')}</span>`;
         }
 
@@ -548,7 +549,7 @@
 
         // Duo Card 2: Drill / Acao
         const d = ev.recommendation.drill;
-        const actKey = (ev.recommendation.actionType === 'rest' || ev.recommendation.actionType === 'freeze')
+        const actKey = (ev.recommendation.actionType === 'rest' || ev.recommendation.actionType === 'freeze' || ev.recommendation.actionType === 'tournament')
             ? ev.recommendation.actionType
             : (d ? d.id : 'Shoot');
 
@@ -559,6 +560,7 @@
         if ($('cop-hero-action')) {
             if (ev.recommendation.actionType === 'rest') $('cop-hero-action').textContent = 'Rest (Descansar)';
             else if (ev.recommendation.actionType === 'freeze') $('cop-hero-action').textContent = 'Congelar (Freeze)';
+            else if (ev.recommendation.actionType === 'tournament') $('cop-hero-action').textContent = 'Torneios / Hall of Fame';
             else if (d) $('cop-hero-action').textContent = `${d.name} (${d.type === 'hard' ? 'Hard' : 'Light'})`;
             else $('cop-hero-action').textContent = 'Treino Leve';
         }
@@ -574,6 +576,8 @@
                 tagsEl.innerHTML = '<span class="cop-tag-sec">Recupera Fadiga e Estresse</span>';
             } else if (ev.recommendation.actionType === 'freeze') {
                 tagsEl.innerHTML = '<span class="cop-tag-sec">Preserva alinhamento 6/6</span>';
+            } else if (ev.recommendation.actionType === 'tournament') {
+                tagsEl.innerHTML = '<span class="cop-tag-sec">Todos os stats no teto 999!</span>';
             } else {
                 tagsEl.innerHTML = '';
             }
@@ -697,6 +701,7 @@
         const recDrill = ev.recommendation.drill;
         const statsHtml = STAT_ABBR.map((ab, i) => {
             const val = m.stats[i];
+            const isCapped = val >= 999;
             const pct = Math.min(100, Math.round((val / 999) * 100));
             const gr = m.growthRates[i];
             const grade = GAIN_TO_GRADE[gr] || 'C';
@@ -706,9 +711,9 @@
                 ? `<span class="cop-stat-delta ${delta > 0 ? 'is-up' : 'is-down'}">${delta > 0 ? `+${delta}` : delta}</span>`
                 : '';
 
-            let impactClass = '';
-            let impactTag = '';
-            if (recDrill && (ev.recommendation.actionType === 'hard' || ev.recommendation.actionType === 'light')) {
+            let impactClass = isCapped ? 'is-capped' : '';
+            let impactTag = isCapped ? '<span class="cop-stat-max-pill">MAX</span>' : '';
+            if (!isCapped && recDrill && (ev.recommendation.actionType === 'hard' || ev.recommendation.actionType === 'light')) {
                 if (recDrill.primary === i) { impactClass = 'is-boost'; impactTag = '<span class="cop-stat-impact is-pos">+</span>'; }
                 else if (recDrill.secondary === i) { impactClass = 'is-sec-boost'; impactTag = '<span class="cop-stat-impact is-sec">+</span>'; }
                 else if (recDrill.penalty === i) { impactClass = 'is-drop'; impactTag = '<span class="cop-stat-impact is-neg">-</span>'; }
@@ -874,11 +879,12 @@
         const drillsEl = $('cop-drills-list');
         if (drillsEl) {
             drillsEl.innerHTML = (ev.rankedDrills || []).map((d, idx) => `
-                <div class="cop-drill-row ${idx === 0 ? 'is-top' : ''}">
+                <div class="cop-drill-row ${idx === 0 && !d.isCapped ? 'is-top' : ''} ${d.isCapped ? 'is-capped' : ''}">
                     <div class="cop-drill-name">
                         ${typeof GameIcons !== 'undefined' ? GameIcons.action(d.id, 24) : ''}
                         <strong>${escapeHTML(d.name)}</strong>
                         <span class="cop-drill-type ${d.type === 'hard' ? 'is-hard' : 'is-light'}">${d.type === 'hard' ? 'Hard' : 'Light'}</span>
+                        ${d.isCapped ? '<span class="cop-stat-max-pill">999 MAX</span>' : ''}
                     </div>
                     <div class="cop-drill-gains">
                         <span class="cop-gain-pos">+${escapeHTML(d.primaryAbbr)} (${escapeHTML(d.primaryGrade)})</span>

@@ -228,6 +228,9 @@
             showToast('Pai 1 destravado.', 'info');
         });
         $('btn-run-target')?.addEventListener('click', UI.runTargetUI);
+        UI.STAT_IDS.forEach(s => {
+            UI.bindNumericStatClamp($(`tgt-${s}`), 1, 999);
+        });
 
         // Pool de raças sincronizado
         document.querySelectorAll('.breed-pool-select').forEach(sel => {

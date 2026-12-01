@@ -225,11 +225,50 @@
         });
     }
 
+    function clampStatInRange(val, minVal = 1, maxVal = 999) {
+        const n = Math.floor(Number(val));
+        if (!Number.isFinite(n)) return minVal;
+        return Math.max(minVal, Math.min(maxVal, n));
+    }
+
+    function bindNumericStatClamp(inputEl, minVal = 1, maxVal = 999, onNormalized) {
+        if (!inputEl) return;
+
+        inputEl.addEventListener('input', () => {
+            const raw = String(inputEl.value ?? '').trim();
+            if (raw === '') {
+                if (typeof onNormalized === 'function') onNormalized(minVal);
+                return;
+            }
+            const n = Math.floor(Number(raw));
+            if (!Number.isFinite(n) || n < 0) {
+                inputEl.value = String(minVal);
+                if (typeof onNormalized === 'function') onNormalized(minVal);
+                return;
+            }
+            if (n > maxVal) {
+                inputEl.value = String(maxVal);
+                if (typeof onNormalized === 'function') onNormalized(maxVal);
+                return;
+            }
+            if (typeof onNormalized === 'function') onNormalized(Math.max(minVal, n));
+        });
+
+        const normalizeOnCommit = () => {
+            const clamped = clampStatInRange(inputEl.value, minVal, maxVal);
+            inputEl.value = String(clamped);
+            if (typeof onNormalized === 'function') onNormalized(clamped);
+        };
+
+        inputEl.addEventListener('change', normalizeOnCommit);
+        inputEl.addEventListener('blur', normalizeOnCommit);
+    }
+
     function readMonsterForm(prefix) {
         const main = $(`${prefix}-main`)?.value || '';
         const sub = $(`${prefix}-sub`)?.value || main;
         const name = $(`${prefix}-name`)?.value.trim() || '';
-        const stats = STAT_IDS.map(s => clampStat($(`${prefix}-${s}`)?.value));
+        const stats = STAT_IDS.map(s => clampStatInRange($(`${prefix}-${s}`)?.value, 1, 999));
         return { name, main, sub, stats };
     }
 
@@ -465,15 +504,16 @@
             const inp = $(`${prefix}-${s}`);
             const slider = $(`${prefix}-${s}-slider`);
             if (inp) {
-                inp.addEventListener('input', () => {
+                bindNumericStatClamp(inp, 1, 999, clamped => {
                     inp.dataset.dirty = 'true';
-                    if (slider) slider.value = clampStat(inp.value);
+                    if (slider) slider.value = clamped;
                     onChangeCb();
                 });
             }
             if (slider && inp) {
                 slider.addEventListener('input', () => {
-                    inp.value = clampStat(slider.value);
+                    const clamped = clampStatInRange(slider.value, 1, 999);
+                    inp.value = clamped;
                     inp.dataset.dirty = 'true';
                     onChangeCb();
                 });
@@ -486,7 +526,7 @@
                 const delta = parseInt(btn.dataset.step, 10) || 0;
                 const inp = $(targetId);
                 if (!inp) return;
-                const next = clampStat(clampStat(inp.value) + delta);
+                const next = clampStatInRange(clampStatInRange(inp.value, 1, 999) + delta, 1, 999);
                 inp.value = next;
                 inp.dataset.dirty = 'true';
                 const slider = $(`${targetId}-slider`);
@@ -503,6 +543,7 @@
         setupBreedSearch,
         updateSeasoningHint,
         populateCombiningItems,
+        bindNumericStatClamp,
         readMonsterForm,
         writeMonsterForm,
         readParent,

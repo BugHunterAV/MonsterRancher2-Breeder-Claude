@@ -447,7 +447,64 @@ function verifyCopilotEngine() {
     assert.equal(freezeEval.mode, 'freeze_ready');
     assert.equal(freezeEval.recommendation.actionType, 'freeze');
 
-    console.log('PASS: copilot.js validado (LI, Prime/Peach, Recuperacao, Gostos, Orcamento, Treinador vs Min-Max e Cruza 6/6).');
+    // 8. Stats no teto 999 -> redireciona para stats restantes e nunca recomenda drill em 999
+    const cappedSnap = copilot.buildMockSnapshot('stat_capped_999');
+    const cappedEval = copilot.evaluateCopilot(cappedSnap, { spoilerMode: 'minmax', goalMode: 'competitive' });
+    assert.ok(cappedEval.recommendation.drill, 'Deve recomendar drill para os stats ainda < 999');
+    assert.notEqual(cappedEval.recommendation.drill.primary, 2, 'Nao deve recomendar treinar INT=999');
+    assert.notEqual(cappedEval.recommendation.drill.primary, 3, 'Nao deve recomendar treinar SKI=999');
+    assert.equal(cappedEval.rankedDrills[0].isCapped, false);
+    assert.ok(cappedEval.alerts.some(a => a.title.includes('999')), 'Deve informar redirecionamento por stats em 999');
+
+    // 9. Todos os 6 stats em 999 -> modo maxed_out (Torneios)
+    const allMaxSnap = copilot.buildMockSnapshot('stat_capped_999');
+    allMaxSnap.monster.stats = [999, 999, 999, 999, 999, 999];
+    const allMaxEval = copilot.evaluateCopilot(allMaxSnap, { spoilerMode: 'minmax', goalMode: 'competitive' });
+    assert.equal(allMaxEval.mode, 'maxed_out');
+    assert.equal(allMaxEval.recommendation.actionType, 'tournament');
+    assert.equal(allMaxEval.recommendation.drill, null);
+
+    // 10. Protecao contra Hard Drill derrubando stat 999 (ex: POW=999, evita Leap -POW e prefere Dodge)
+    const protectPowSnap = copilot.buildMockSnapshot('prime_healthy');
+    protectPowSnap.monster.main = 'Hare';
+    protectPowSnap.monster.sub = 'Hare';
+    protectPowSnap.monster.growthRates = [3, 5, 1, 3, 5, 1];
+    protectPowSnap.monster.stats = [300, 999, 150, 320, 420, 120];
+    const protectEval = copilot.evaluateCopilot(protectPowSnap, { spoilerMode: 'minmax', goalMode: 'competitive' });
+    assert.ok(protectEval.recommendation.drill && protectEval.recommendation.drill.id !== 'Leap', 'Nao deve usar Leap (-POW) quando POW ja e 999');
+
+    // 11. Catalogo de itens completo (nao retorna "ID 1") + bonus Nuts Oil em Henger + alerta lifespan <= 10
+    assert.equal(copilot.ITEM_CATALOG[0].label, 'Potato');
+    assert.equal(copilot.ITEM_CATALOG[1].label, 'Fish');
+    assert.equal(copilot.ITEM_CATALOG[2].label, 'Meat');
+    assert.equal(copilot.ITEM_CATALOG[3].label, 'Milk');
+
+    const hengerState = copilot.normalizeSnapshot({
+        monster: { name: 'Mech', main: 'Henger', sub: 'Henger', stats: [200, 200, 200, 200, 200, 200], fatigue: 35, stress: 20, lifespan: 8, itemLike: 1, itemDislike: 0 }
+    });
+    const tigerState = copilot.normalizeSnapshot({
+        monster: { name: 'Tig', main: 'Tiger', sub: 'Tiger', stats: [200, 200, 200, 200, 200, 200], fatigue: 35, stress: 20, lifespan: 100 }
+    });
+    const hOut = copilot.simulateActionOutcome(hengerState, 23, 'light');
+    const tOut = copilot.simulateActionOutcome(tigerState, 23, 'light');
+    assert.ok(hOut.stress < tOut.stress, 'Henger deve ganhar reducao extra de estresse com Nuts Oil');
+
+    const lowLifeEval = copilot.evaluateCopilot(hengerState, { spoilerMode: 'minmax' });
+    assert.ok(lowLifeEval.alerts.some(a => a.title.includes('Fim de Vida')), 'Deve alertar quando lifespan <= 10');
+    assert.equal(lowLifeEval.metrics.itemLike, 'Fish');
+    assert.equal(lowLifeEval.metrics.itemDislike, 'Potato');
+
+    console.log('PASS: copilot.js validado (LI, Prime/Peach, Recuperacao, Gostos, Orcamento, Treinador vs Min-Max, Teto 999 e Cruza 6/6).');
+}
+
+async function verifyHtmlStatInputs() {
+    const html = await fs.readFile(path.join(ROOT_DIR, 'index.html'), 'utf8');
+    const statInputs = html.match(/<input type="number" id="(p1|p2|exp|tgt)-(life|pow|int|skl|spd|def)"[^>]*>/g) || [];
+    assert.equal(statInputs.length, 24, 'Devem existir 24 inputs numericos de status em index.html');
+    for (const tag of statInputs) {
+        assert.ok(tag.includes('min="1"') && tag.includes('max="999"'), `Input de status fora do padrao 1..999: ${tag}`);
+    }
+    console.log('PASS: Todos os 24 inputs de status em index.html validados com min="1" max="999".');
 }
 
 async function main() {
@@ -455,6 +512,7 @@ async function main() {
     await verifyJsSyntax();
     await verifyNoEmojis();
     await verifyCssTokensAndUnlockConsistency();
+    await verifyHtmlStatInputs();
     verifySaveParser();
     verifyStorage();
     verifyEngines();

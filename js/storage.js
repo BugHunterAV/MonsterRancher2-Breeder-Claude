@@ -106,7 +106,7 @@
         const v = getVariation ? getVariation(m.main, sub) : null;
         const fallbackBase = v ? v.baseline : MONSTER_DATA[m.main].baseline;
         const rawStats = Array.isArray(m.stats) && m.stats.length === 6 ? m.stats : fallbackBase;
-        const stats = rawStats.map(vStat => Math.max(0, Math.min(999, Math.floor(Number(vStat) || 0))));
+        const stats = rawStats.map(vStat => Math.max(1, Math.min(999, Math.floor(Number(vStat) || 1))));
         const name = (typeof m.name === 'string' && m.name.trim()) ? m.name.trim().slice(0, 24) : m.main;
         const note = typeof m.note === 'string' ? m.note.trim().slice(0, 80) : '';
         const tags = Array.isArray(m.tags)
@@ -347,7 +347,7 @@
             if (!MONSTER_DATA[data.p1.m] || !MONSTER_DATA[data.p2.m]) return null;
 
             const cleanStats = arr => (Array.isArray(arr) && arr.length === 6)
-                ? arr.map(v => Math.max(0, Math.min(999, Math.floor(Number(v) || 0))))
+                ? arr.map(v => Math.max(1, Math.min(999, Math.floor(Number(v) || 1))))
                 : null;
 
             const s1 = cleanStats(data.p1.st);
