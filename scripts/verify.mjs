@@ -564,7 +564,49 @@ function verifyCopilotEngine() {
     assert.ok(trainerForecastEval.rankedDrills.every(d => d.forecast && typeof d.forecast.failPct === 'number'));
     assert.ok(trainerForecastEval.recommendation.forecast, 'Recomendacao deve incluir forecast');
 
-    console.log('PASS: copilot.js validado (LI, Prime/Peach, Recuperacao, Gostos, Orcamento, Treinador vs Min-Max, Teto 999, Ciclo de Vida e Estimativas).');
+    // 15. evaluateMonsterCondition (Lealdade, 5 Estilos, 5 Formas, Treinador vs Min-Max e evolucao no Demo)
+    const condMinMax = copilot.evaluateMonsterCondition({ loyalSpoil: 78, loyalFear: 38, form: 2 }, 'minmax');
+    assert.equal(condMinMax.loyalty, Math.floor((78 + 38) / 2));
+    assert.equal(condMinMax.spoil, 78);
+    assert.equal(condMinMax.fear, 38);
+    assert.equal(condMinMax.form.value, 2);
+    assert.equal(condMinMax.form.key, 'normal');
+    assert.equal(condMinMax.style.key, 'soft');
+
+    const condTrainer = copilot.evaluateMonsterCondition({ loyalSpoil: 78, loyalFear: 38, form: 2 }, 'trainer');
+    assert.equal(condTrainer.loyalty, Math.floor((78 + 38) / 2));
+    assert.equal(condTrainer.spoil, null);
+    assert.equal(condTrainer.fear, null);
+    assert.equal(condTrainer.form.value, null);
+    assert.equal(condTrainer.style.key, 'soft');
+
+    assert.equal(copilot.evaluateMonsterCondition({ loyalSpoil: 10, loyalFear: 80, form: -70 }).style.key, 'spartan');
+    assert.equal(copilot.evaluateMonsterCondition({ loyalSpoil: 30, loyalFear: 60, form: -30 }).style.key, 'strict');
+    assert.equal(copilot.evaluateMonsterCondition({ loyalSpoil: 50, loyalFear: 50, form: 0 }).style.key, 'even');
+    assert.equal(copilot.evaluateMonsterCondition({ loyalSpoil: 90, loyalFear: 20, form: 65 }).style.key, 'doting');
+
+    assert.equal(copilot.evaluateMonsterCondition({ form: -70 }).form.key, 'skinny');
+    assert.equal(copilot.evaluateMonsterCondition({ form: -30 }).form.key, 'slim');
+    assert.equal(copilot.evaluateMonsterCondition({ form: 0 }).form.key, 'normal');
+    assert.equal(copilot.evaluateMonsterCondition({ form: 30 }).form.key, 'plump');
+    assert.equal(copilot.evaluateMonsterCondition({ form: 65 }).form.key, 'fat');
+
+    assert.ok(trainerForecastEval.condition && primeEval.condition, 'evaluateCopilot deve retornar condition');
+
+    // advanceMockSnapshot evolui form, loyalSpoil e loyalFear no Demo
+    const demoCondSnap = copilot.buildMockSnapshot('prime_healthy');
+    const formBefore = demoCondSnap.monster.form;
+    const spoilBefore = demoCondSnap.monster.loyalSpoil;
+    const fearBefore = demoCondSnap.monster.loyalFear;
+    copilot.advanceMockSnapshot(demoCondSnap, { spoilerMode: 'minmax' }, 6);
+    assert.ok(
+        demoCondSnap.monster.form !== formBefore
+        || demoCondSnap.monster.loyalSpoil !== spoilBefore
+        || demoCondSnap.monster.loyalFear !== fearBefore,
+        'advanceMockSnapshot deve atualizar dinamicamente form e spoil/fear'
+    );
+
+    console.log('PASS: copilot.js validado (LI, Prime/Peach, Recuperacao, Gostos, Orcamento, Treinador vs Min-Max, Teto 999, Ciclo de Vida, Estimativas e Condicao).');
 }
 
 async function verifyHtmlStatInputs() {

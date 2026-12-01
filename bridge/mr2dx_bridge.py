@@ -821,6 +821,9 @@ class MockStateProvider:
         self._lifespan = 300
         self._fatigue = 0
         self._stress = 0
+        self._form = 0
+        self._loyal_spoil = 50
+        self._loyal_fear = 30
         self._stats = [100, 100, 100, 100, 100, 100]
         self._week = 0
         self.set_scenario(scenario)
@@ -833,6 +836,9 @@ class MockStateProvider:
         self._lifespan = int(tpl["lifespan"])
         self._fatigue = int(tpl["fatigue"])
         self._stress = int(tpl["stress"])
+        self._form = int(tpl["form"])
+        self._loyal_spoil = int(tpl["loyalSpoil"])
+        self._loyal_fear = int(tpl["loyalFear"])
         self._stats = list(tpl["stats"])
         self._week = int(tpl["week"])
 
@@ -850,13 +856,26 @@ class MockStateProvider:
             if li >= 70 or self._fatigue >= 65 or self._stress >= 35:
                 self._fatigue = max(0, self._fatigue - 35)
                 self._stress = max(0, self._stress - 8)
+                self._form = min(100, self._form + 3)
+                self._loyal_spoil = min(100, self._loyal_spoil + 2)
             else:
                 self._fatigue = min(100, self._fatigue + 10)
                 self._stress = min(100, self._stress + 5)
+                self._form = max(-100, self._form - 1)
+                if self._loyal_spoil - self._loyal_fear > 30:
+                    self._loyal_fear = min(100, self._loyal_fear + 2)
+                    self._loyal_spoil = max(0, self._loyal_spoil - 1)
+                elif self._loyal_spoil <= self._loyal_fear:
+                    self._loyal_spoil = min(100, self._loyal_spoil + 1)
+                else:
+                    self._loyal_fear = min(100, self._loyal_fear + 1)
                 gains = tpl["growthRates"]
                 best_idx = max(range(6), key=lambda i: (gains[i] if self._stats[i] < 999 else -1))
                 if self._stats[best_idx] < 999:
                     self._stats[best_idx] = min(999, self._stats[best_idx] + 4 + gains[best_idx] * 2)
+
+            if self._age % 4 == 0:
+                self._form = min(100, self._form + 2)
 
     def read_snapshot(self) -> dict:
         tpl = MOCK_SCENARIOS[self.scenario]
@@ -879,9 +898,9 @@ class MockStateProvider:
             "fame": tpl["fame"],
             "natureMod": tpl["natureMod"],
             "natureBase": tpl["natureBase"],
-            "loyalSpoil": tpl["loyalSpoil"],
-            "loyalFear": tpl["loyalFear"],
-            "form": tpl["form"],
+            "loyalSpoil": self._loyal_spoil,
+            "loyalFear": self._loyal_fear,
+            "form": self._form,
             "growthRates": list(tpl["growthRates"]),
             "trainBoost": 0,
             "cupJellyCount": 2,

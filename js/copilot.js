@@ -348,7 +348,7 @@
         const itemId = Number(options.itemId) || 0;
         const lifeStage = Math.max(0, Math.min(9, Math.floor(Number(state.lifeStage ?? 4) || 0)));
         const stageInfo = LIFE_STAGES[lifeStage] || LIFE_STAGES[4];
-        const loyalty = Math.max(0, Math.min(100, Math.round(((state.loyalSpoil || 0) + (state.loyalFear || 0)) / 2)));
+        const loyalty = Math.max(0, Math.min(100, Math.floor(((state.loyalSpoil || 0) + (state.loyalFear || 0)) / 2)));
 
         const pGainRate = state.growthRates[drillObj.primary] || 1;
         const sGainRate = drillObj.secondary !== null ? (state.growthRates[drillObj.secondary] || 1) : 0;
@@ -899,6 +899,88 @@
         return weeks;
     }
 
+    function evaluateMonsterCondition(state, spoilerMode = 'trainer') {
+        const mode = spoilerMode === 'minmax' ? 'minmax' : 'trainer';
+        const spoil = Math.max(0, Math.min(100, Math.floor(Number(state?.loyalSpoil) || 0)));
+        const fear = Math.max(0, Math.min(100, Math.floor(Number(state?.loyalFear) || 0)));
+        const loyalty = Math.max(0, Math.min(100, Math.floor((spoil + fear) / 2)));
+        const diff = spoil - fear;
+        const toZeroCheat = Math.max(0, 90 - loyalty);
+
+        let loyaltyInfo;
+        if (loyalty >= 90) {
+            loyaltyInfo = { tier: 'max', label: 'Maxima (0% trapaca)', zone: 'good', impact: 'Trapaca zerada, falha minima e bonus +1 nos treinos.' };
+        } else if (loyalty >= 75) {
+            loyaltyInfo = { tier: 'high', label: 'Alta', zone: 'good', impact: 'Bonus +1 em treinos, Great mais frequente e poucos erros.' };
+        } else if (loyalty >= 50) {
+            loyaltyInfo = { tier: 'mid', label: 'Media', zone: 'warn', impact: 'Boa obediencia, mas ainda pode falhar ou enrolar.' };
+        } else {
+            loyaltyInfo = { tier: 'low', label: 'Baixa', zone: 'crit', impact: 'Risco alto de falha, preguica no treino e confusao na arena.' };
+        }
+
+        let style;
+        if (diff <= -60) {
+            style = { key: 'spartan', label: 'Espartano (Spartan)', zone: 'crit', impact: 'Medo extremo: risco de fuga e estresse sobe mais rapido.' };
+        } else if (diff <= -20) {
+            style = { key: 'strict', label: 'Rigido (Strict)', zone: 'warn', impact: 'Quase nao trapaceia, mas exige elogios (Praise) para nao assustar.' };
+        } else if (diff < 20) {
+            style = { key: 'even', label: 'Equilibrado (Even)', zone: 'good', impact: 'Equilibrio saudavel entre mimo e respeito.' };
+        } else if (diff < 60) {
+            style = { key: 'soft', label: 'Brando (Soft)', zone: 'warn', impact: 'Mais mimo que respeito: pode tentar enrolar nos treinos.' };
+        } else {
+            style = { key: 'doting', label: 'Mimado (Doting)', zone: 'crit', impact: 'Mimo excessivo: alta chance de trapaca enquanto Lealdade < 90.' };
+        }
+
+        const spoilLevel = spoil >= 80 ? 'Muito Alto' : (spoil >= 55 ? 'Alto' : (spoil >= 30 ? 'Moderado' : 'Baixo'));
+        const fearLevel = fear >= 80 ? 'Critico' : (fear >= 55 ? 'Alto' : (fear >= 30 ? 'Moderado' : 'Baixo'));
+        const spoilSharePct = (spoil + fear) > 0 ? Math.round((spoil / (spoil + fear)) * 100) : 50;
+
+        let balanceHint;
+        if (fear > 80) {
+            balanceHint = 'Medo muito alto (risco de fuga): elogie (Praise) acertos.';
+        } else if (diff > 25 && loyalty < 90) {
+            balanceHint = 'Mais mimo que respeito: de bronca (Scold) se enganar no treino.';
+        } else if (loyalty < 90) {
+            balanceHint = `Faltam ${toZeroCheat} pts de Lealdade para zerar trapacas (90+).`;
+        } else {
+            balanceHint = 'Disciplina no ponto ideal: obediencia maxima.';
+        }
+
+        const formRaw = Math.max(-100, Math.min(100, Math.floor(Number(state?.form) || 0)));
+        const formPct = Math.round(((formRaw + 100) / 200) * 100);
+        let formTier;
+        if (formRaw <= -60) {
+            formTier = { key: 'skinny', label: 'Muito Magro (Skinny)', zone: 'crit', impact: '+Evasao / -Defesa na arena; +4% falha no treino.' };
+        } else if (formRaw <= -20) {
+            formTier = { key: 'slim', label: 'Magro (Slim)', zone: 'warn', impact: 'Leve +Evasao / -Defesa; reforce Meat/Fish se cair mais.' };
+        } else if (formRaw < 20) {
+            formTier = { key: 'normal', label: 'Normal (Ideal)', zone: 'good', impact: 'Peso ideal — sem penalidades em treino ou batalha.' };
+        } else if (formRaw < 60) {
+            formTier = { key: 'plump', label: 'Pesado (Plump)', zone: 'warn', impact: 'Leve +Defesa / -Evasao; evite excesso de doces.' };
+        } else {
+            formTier = { key: 'fat', label: 'Muito Pesado (Fat)', zone: 'crit', impact: '+Defesa / -Evasao na arena; +4% falha no treino.' };
+        }
+
+        return {
+            loyalty,
+            toZeroCheat,
+            loyaltyInfo,
+            style,
+            styleDiff: mode === 'minmax' ? diff : null,
+            spoil: mode === 'minmax' ? spoil : null,
+            fear: mode === 'minmax' ? fear : null,
+            spoilLevel,
+            fearLevel,
+            spoilSharePct,
+            balanceHint,
+            form: {
+                ...formTier,
+                value: mode === 'minmax' ? formRaw : null,
+                pct: formPct
+            }
+        };
+    }
+
     function evaluateCopilot(rawInput, options = {}) {
         const state = normalizeSnapshot(rawInput);
         if (!state) {
@@ -1257,6 +1339,8 @@
                 zoneLabel: trainerStatusLabel
             };
 
+        const condition = evaluateMonsterCondition(state, spoilerMode);
+
         return {
             ready: true,
             spoilerMode,
@@ -1276,6 +1360,7 @@
                 forecast: recForecast
             },
             afterOutcome,
+            condition,
             priorityStats: priorityStats.map(idx => ({ index: idx, abbr: STAT_ABBR[idx], name: STAT_NAMES[idx], grade: GAIN_TO_GRADE[state.growthRates[idx]] })),
             rankedDrills: rankedAll,
             alignment: alignmentInfo,
@@ -1459,6 +1544,33 @@
             m.fatigue = next.fatigue;
             m.stress = next.stress;
 
+            // Evolucao dinamica de Forma, Spoil/Fear e Motivacao no modo Demo
+            let formVal = Number.isFinite(Number(m.form)) ? Number(m.form) : 0;
+            if (simAct === 'hard') formVal -= 3;
+            else if (simAct === 'light') formVal -= 1;
+            else formVal += 3;
+            if (simItem === 4) formVal += 2;
+            if (m.age % 4 === 0) formVal += 2;
+            m.form = Math.max(-100, Math.min(100, formVal));
+
+            let spoilVal = Number.isFinite(Number(m.loyalSpoil)) ? Number(m.loyalSpoil) : 50;
+            let fearVal = Number.isFinite(Number(m.loyalFear)) ? Number(m.loyalFear) : 30;
+            if (simItem > 0 || simAct === 'rest' || simAct === 'freeze') {
+                spoilVal = Math.min(100, spoilVal + 2);
+            }
+            if (simAct === 'hard') {
+                fearVal = Math.min(100, fearVal + 2);
+            } else if (simAct === 'light') {
+                if (spoilVal <= fearVal) spoilVal = Math.min(100, spoilVal + 1);
+                else fearVal = Math.min(100, fearVal + 1);
+            }
+            if ((simAct === 'hard' || simAct === 'light') && (spoilVal - fearVal) > 30) {
+                fearVal = Math.min(100, fearVal + 2);
+                spoilVal = Math.max(0, spoilVal - 1);
+            }
+            m.loyalSpoil = spoilVal;
+            m.loyalFear = fearVal;
+
             if ((simAct === 'hard' || simAct === 'light') && evalNow?.recommendation?.drill) {
                 const drill = evalNow.recommendation.drill;
                 const f = evalNow.recommendation.forecast || estimateDrillOutcome(norm, drill, {
@@ -1480,6 +1592,14 @@
                         ? Math.round((f.penaltyDrop.min + f.penaltyDrop.max) / 2)
                         : 4;
                     m.stats[drill.penalty] = Math.max(1, (m.stats[drill.penalty] || 100) - penMid);
+                }
+                if (m.motivation && typeof m.motivation === 'object') {
+                    Object.keys(m.motivation).forEach(k => {
+                        const cur = Number(m.motivation[k] ?? 50);
+                        m.motivation[k] = k === drill.motivKey
+                            ? Math.max(25, cur - 3)
+                            : Math.min(90, cur + 1);
+                    });
                 }
             }
 
@@ -1505,6 +1625,7 @@
         normalizeSnapshot,
         simulateActionOutcome,
         estimateDrillOutcome,
+        evaluateMonsterCondition,
         evaluateBreedingAlignment,
         evaluateCopilot,
         getMockScenarios,

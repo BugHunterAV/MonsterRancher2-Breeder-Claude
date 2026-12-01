@@ -138,6 +138,11 @@ def test_http_and_websocket_mock_server() -> None:
             assert msg_n["monster"]["age"] == age_before + 17
             assert msg_n["monster"]["lifeStage"] == 4
             assert msg_n["monster"]["lifeStageLabel"] == "Prime"
+            assert (
+                msg_n["monster"]["form"] != msg["monster"]["form"]
+                or msg_n["monster"]["loyalSpoil"] != msg["monster"]["loyalSpoil"]
+                or msg_n["monster"]["loyalFear"] != msg["monster"]["loyalFear"]
+            )
         finally:
             sock.close()
 

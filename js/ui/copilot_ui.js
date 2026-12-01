@@ -23,10 +23,13 @@
     let watchPollTimer = null;
     let watchFileTimestamps = new Map();
 
-    // Para detectar delta ao vivo dos 6 stats entre leituras do mesmo monstro
+    // Para detectar delta ao vivo dos 6 stats e da condicao entre leituras do mesmo monstro
     let prevMonsterSig = '';
     let prevStats = null;
     let lastStatDeltas = [0, 0, 0, 0, 0, 0];
+    let prevBioSig = '';
+    let prevBio = null;
+    let lastBioDeltas = { loyalty: 0, spoil: 0, fear: 0, form: 0 };
 
     function persistCopilotPrefs() {
         if (typeof saveCopilotPrefs !== 'function') return;
@@ -175,6 +178,9 @@
         prevMonsterSig = '';
         prevStats = null;
         lastStatDeltas = [0, 0, 0, 0, 0, 0];
+        prevBioSig = '';
+        prevBio = null;
+        lastBioDeltas = { loyalty: 0, spoil: 0, fear: 0, form: 0 };
 
         if (!silent) {
             setViewShell(false);
@@ -440,6 +446,37 @@
         }
     }
 
+    function trackBioDeltas(m) {
+        const sig = `${m.name}|${m.main}|${m.sub}`;
+        const spoil = Math.floor(Number(m.loyalSpoil) || 0);
+        const fear = Math.floor(Number(m.loyalFear) || 0);
+        const loyalty = Math.floor((spoil + fear) / 2);
+        const form = Math.floor(Number(m.form) || 0);
+
+        if (sig !== prevBioSig || !prevBio) {
+            prevBioSig = sig;
+            prevBio = { loyalty, spoil, fear, form };
+            lastBioDeltas = { loyalty: 0, spoil: 0, fear: 0, form: 0 };
+            return;
+        }
+        const changed = loyalty !== prevBio.loyalty || spoil !== prevBio.spoil || fear !== prevBio.fear || form !== prevBio.form;
+        if (changed) {
+            lastBioDeltas = {
+                loyalty: loyalty - prevBio.loyalty,
+                spoil: spoil - prevBio.spoil,
+                fear: fear - prevBio.fear,
+                form: form - prevBio.form
+            };
+            prevBio = { loyalty, spoil, fear, form };
+        }
+    }
+
+    function renderDeltaBadge(val, neutral = false) {
+        if (!val) return '';
+        const cls = neutral ? 'is-neutral' : (val > 0 ? 'is-up' : 'is-down');
+        return `<span class="cop-stat-delta ${cls}">${val > 0 ? `+${val}` : val}</span>`;
+    }
+
     function syncCopilotControlsUI() {
         const c = appState.copilot;
         if ($('cop-ws-url')) $('cop-ws-url').value = c.wsUrl;
@@ -480,6 +517,7 @@
 
         if (dashEl) dashEl.style.display = '';
         trackStatDeltas(ev.monster);
+        trackBioDeltas(ev.monster);
 
         renderHeroCommand(ev);
         renderMonsterCard(ev);
@@ -487,6 +525,7 @@
         renderProjectionList(ev.projection, ev.spoilerMode);
         renderBagCard(ev.monster);
         renderDetailsDrawer(ev);
+        renderBioGuide(ev);
         renderSaveWatchPicker();
     }
 
@@ -745,6 +784,79 @@
         `;
     }
 
+    function renderConditionPanel(ev) {
+        const cond = ev.condition;
+        if (!cond) return '';
+        const showExact = ev.spoilerMode === 'minmax';
+        const dLoy = renderDeltaBadge(lastBioDeltas.loyalty);
+        const dSpoil = renderDeltaBadge(lastBioDeltas.spoil, true);
+        const dFear = renderDeltaBadge(lastBioDeltas.fear, true);
+        const dForm = renderDeltaBadge(lastBioDeltas.form, true);
+
+        const loyalOrigin = showExact
+            ? `Origem: (${cond.spoil} Spoil + ${cond.fear} Fear) / 2 = ${cond.loyalty}`
+            : 'Origem: media entre Mimo (Spoil) e Respeito (Fear)';
+
+        const splitText = showExact
+            ? `<span>Spoil <b>${cond.spoil}</b> ${dSpoil}</span><span>Fear <b>${cond.fear}</b> ${dFear}</span>`
+            : `<span>Mimo: <b>${escapeHTML(cond.spoilLevel)}</b></span><span>Respeito: <b>${escapeHTML(cond.fearLevel)}</b></span>`;
+
+        const formValTxt = showExact && cond.form.value !== null
+            ? `<strong>${cond.form.value > 0 ? `+${cond.form.value}` : cond.form.value}</strong>`
+            : '';
+
+        return `
+            <div class="cop-bio-section">
+                <div class="cop-bio-head">
+                    <span>Estado Fisico &amp; Disciplina</span>
+                    <button type="button" class="cop-bio-help-btn" id="cop-open-bio-guide">Entender impactos</button>
+                </div>
+                <div class="cop-bio-grid">
+                    <div class="cop-bio-card is-${escapeHTML(cond.loyaltyInfo.zone)}">
+                        <div class="cop-bio-card-head">
+                            <span class="cop-bio-title">Lealdade</span>
+                            <span class="cop-bio-val">${dLoy}<strong>${cond.loyalty}/100</strong></span>
+                        </div>
+                        <div class="cop-bio-pill is-${escapeHTML(cond.style.zone)}">${escapeHTML(cond.style.label)}</div>
+                        <div class="cop-loyal-track" title="90+ zera trapacas no treino">
+                            <div class="cop-loyal-fill is-${escapeHTML(cond.loyaltyInfo.zone)}" style="width:${cond.loyalty}%"></div>
+                            <div class="cop-loyal-mark" style="left:90%" title="Meta 90+ (0% trapaca)"></div>
+                        </div>
+                        <div class="cop-bio-origin">${escapeHTML(loyalOrigin)}</div>
+                        <div class="cop-bio-note">${escapeHTML(cond.loyaltyInfo.impact)}</div>
+                    </div>
+
+                    <div class="cop-bio-card is-${escapeHTML(cond.style.zone)}">
+                        <div class="cop-bio-card-head">
+                            <span class="cop-bio-title">Spoil vs Fear</span>
+                            <span class="cop-bio-subtag">${escapeHTML(cond.loyaltyInfo.label)}</span>
+                        </div>
+                        <div class="cop-split-bar" title="Equilibrio entre Mimo (Spoil) e Respeito (Fear)">
+                            <div class="cop-split-spoil" style="width:${cond.spoilSharePct}%"></div>
+                            <div class="cop-split-fear" style="width:${100 - cond.spoilSharePct}%"></div>
+                        </div>
+                        <div class="cop-split-nums">${splitText}</div>
+                        <div class="cop-bio-note">${escapeHTML(cond.balanceHint)}</div>
+                    </div>
+
+                    <div class="cop-bio-card is-${escapeHTML(cond.form.zone)}">
+                        <div class="cop-bio-card-head">
+                            <span class="cop-bio-title">Forma (Peso)</span>
+                            <span class="cop-bio-val">${dForm}${formValTxt}</span>
+                        </div>
+                        <div class="cop-bio-pill is-${escapeHTML(cond.form.zone)}">${escapeHTML(cond.form.label)}</div>
+                        <div class="cop-form-meter" title="Centro (-19 a +19) e a Forma Normal ideal">
+                            <div class="cop-form-zone-ideal"></div>
+                            <div class="cop-form-marker is-${escapeHTML(cond.form.zone)}" style="left:${cond.form.pct}%"></div>
+                        </div>
+                        <div class="cop-form-scale"><span>Magro</span><span>Ideal</span><span>Pesado</span></div>
+                        <div class="cop-bio-note">${escapeHTML(cond.form.impact)}</div>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
     function renderMonsterCard(ev) {
         const container = $('cop-monster-card');
         if (!container) return;
@@ -829,6 +941,8 @@
             </div>
 
             ${renderEnergyMeter(ev)}
+
+            ${renderConditionPanel(ev)}
 
             <div class="cop-stats-bars-grid">${statsHtml}</div>
 
@@ -1038,16 +1152,62 @@
                     <div class="cop-minmax-grid">
                         <span>Estagio: <b>${escapeHTML(met.lifeStage)}</b></span>
                         <span>Curva: <b>${escapeHTML(met.lifeType)}</b></span>
-                        <span>Forma: <b>${met.form}</b></span>
-                        <span>Spoil/Fear: <b>${met.loyalSpoil} / ${met.loyalFear}</b></span>
+                        <span>Progresso vida: <b>${met.lifeProgressPct}%</b></span>
+                        <span>Natureza: <b>${ev.monster.natureMod}</b></span>
                         <span>Gosta: <b>${escapeHTML(met.itemLike)}</b></span>
                         <span>Odeia: <b>${escapeHTML(met.itemDislike)}</b></span>
                     </div>
                 `;
             } else {
-                metaEl.innerHTML = '<div class="cop-alert-empty">Ative o modo Min-Max na barra superior para ver valores internos de Forma, Lealdade e Gostos.</div>';
+                metaEl.innerHTML = '<div class="cop-alert-empty">Ative o modo Min-Max na barra superior para ver valores internos exatos de Spoil, Fear, Forma e Gostos.</div>';
             }
         }
+    }
+
+    function renderBioGuide(ev) {
+        const body = $('cop-bio-guide-body');
+        if (!body || !ev?.condition) return;
+        const currentStyleKey = ev.condition.style?.key || 'even';
+        const styles = [
+            { key: 'spartan', name: 'Espartano', range: 'Fear muito maior' },
+            { key: 'strict', name: 'Rigido', range: 'Mais Fear' },
+            { key: 'even', name: 'Equilibrado', range: 'Centro ideal' },
+            { key: 'soft', name: 'Brando', range: 'Mais Spoil' },
+            { key: 'doting', name: 'Mimado', range: 'Spoil muito maior' }
+        ];
+
+        body.innerHTML = `
+            <div class="cop-style-strip">
+                ${styles.map(st => `
+                    <div class="cop-style-step ${st.key === currentStyleKey ? 'is-current' : ''}">
+                        <strong>${escapeHTML(st.name)}</strong>
+                        <span>${escapeHTML(st.range)}</span>
+                    </div>
+                `).join('')}
+            </div>
+            <div class="cop-bio-guide-grid">
+                <div class="cop-bio-guide-card">
+                    <h4>Lealdade (0 a 100)</h4>
+                    <p><strong>De onde vem:</strong> media inteira entre Spoil e Fear — <code>floor((Spoil + Fear) / 2)</code>.</p>
+                    <p><strong>Impacto:</strong> em <strong>75+</strong> da bonus no ganho de treino e mais Great Success; em <strong>90+</strong> zera completamente a chance de trapaca; Lealdade baixa aumenta falhas e confusao na arena.</p>
+                </div>
+                <div class="cop-bio-guide-card">
+                    <h4>Spoil / Mimo (0 a 100)</h4>
+                    <p><strong>De onde vem:</strong> dar itens semanais, descansar (Rest), elogiar (Praise) e comidas favoritas.</p>
+                    <p><strong>Impacto:</strong> compoe metade da Lealdade e alivia estresse/risco de fuga; porem, se ficar muito acima do Fear, puxa o estilo para <em>Brando/Mimado</em> e aumenta trapacas no treino.</p>
+                </div>
+                <div class="cop-bio-guide-card">
+                    <h4>Fear / Respeito (0 a 100)</h4>
+                    <p><strong>De onde vem:</strong> dar bronca (Scold) quando falha ou engana, Hard Drills e Errantries.</p>
+                    <p><strong>Impacto:</strong> compoe a outra metade da Lealdade e corta tentativas de trapaca; porem, acima de <strong>80</strong> cria risco de o monstro fugir do rancho.</p>
+                </div>
+                <div class="cop-bio-guide-card">
+                    <h4>Forma / Peso (-100 a +100)</h4>
+                    <p><strong>De onde vem:</strong> treinos pesados/leves emagrecem (<code>-</code>); Rest, comida mensal e doces/Cup Jelly engordam (<code>+</code>).</p>
+                    <p><strong>Impacto:</strong> <strong>Magro</strong> da mais Evasao e menos Defesa; <strong>Normal (-19 a +19)</strong> e o equilibrio ideal; <strong>Pesado</strong> da mais Defesa e menos Evasao; extremos (<code>&lt;= -30</code> ou <code>&gt;= +35</code>) adicionam <strong>+4% de falha</strong> no treino.</p>
+                </div>
+            </div>
+        `;
     }
 
     function renderSaveWatchPicker() {
@@ -1141,6 +1301,15 @@
         });
 
         $('cop-live-shell')?.addEventListener('click', e => {
+            if (e.target.closest('#cop-open-bio-guide')) {
+                const guide = $('cop-bio-guide');
+                if (guide) {
+                    guide.open = true;
+                    guide.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+                return;
+            }
+
             const m = appState.copilot.lastEvaluation?.monster;
             if (!m) return;
 

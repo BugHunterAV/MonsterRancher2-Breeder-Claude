@@ -1768,6 +1768,224 @@
 
 .cop-minmax-strip b { color: var(--text); }
 
+/* Estado Fisico & Disciplina (Lealdade, Spoil vs Fear, Forma) */
+
+.cop-bio-section {
+    margin-bottom: 14px;
+}
+
+.cop-bio-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+}
+
+.cop-bio-help-btn {
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+    color: var(--teal);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+
+.cop-bio-help-btn:hover {
+    border-color: var(--teal);
+    background: var(--teal-dim);
+}
+
+.cop-bio-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.cop-bio-card {
+    padding: 9px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.cop-bio-card.is-good { border-color: rgba(52, 211, 153, 0.36); }
+.cop-bio-card.is-warn { border-color: rgba(245, 185, 66, 0.42); }
+.cop-bio-card.is-crit { border-color: rgba(251, 113, 133, 0.5); }
+
+.cop-bio-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+}
+
+.cop-bio-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.cop-bio-val {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text);
+}
+
+.cop-bio-subtag {
+    font-size: 10.5px;
+    color: var(--muted);
+    font-weight: 600;
+}
+
+.cop-bio-pill {
+    align-self: flex-start;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--panel-soft);
+    border: 1px solid var(--border);
+    color: var(--muted);
+}
+
+.cop-bio-pill.is-good { background: var(--green-dim); border-color: rgba(52, 211, 153, 0.35); color: var(--green); }
+.cop-bio-pill.is-warn { background: var(--gold-dim); border-color: rgba(245, 185, 66, 0.4); color: var(--gold); }
+.cop-bio-pill.is-crit { background: var(--red-dim); border-color: rgba(251, 113, 133, 0.45); color: var(--red); }
+
+.cop-loyal-track {
+    position: relative;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--track-bg);
+    overflow: visible;
+    margin: 2px 0;
+}
+
+.cop-loyal-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--teal);
+    transition: width 0.25s ease;
+}
+
+.cop-loyal-fill.is-good { background: var(--green); }
+.cop-loyal-fill.is-warn { background: var(--gold); }
+.cop-loyal-fill.is-crit { background: var(--red); }
+
+.cop-loyal-mark {
+    position: absolute;
+    top: -2px;
+    width: 2px;
+    height: 11px;
+    background: var(--text);
+    opacity: 0.7;
+    border-radius: 1px;
+}
+
+.cop-split-bar {
+    height: 8px;
+    border-radius: 999px;
+    overflow: hidden;
+    display: flex;
+    background: var(--track-bg);
+    margin: 2px 0;
+}
+
+.cop-split-spoil {
+    height: 100%;
+    background: var(--gold);
+    transition: width 0.25s ease;
+}
+
+.cop-split-fear {
+    height: 100%;
+    background: var(--indigo);
+    transition: width 0.25s ease;
+}
+
+.cop-split-nums {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+}
+
+.cop-split-nums b { color: var(--text); }
+
+.cop-form-meter {
+    position: relative;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--track-bg);
+    margin: 3px 0 1px;
+}
+
+.cop-form-zone-ideal {
+    position: absolute;
+    left: 40%;
+    width: 20%;
+    height: 100%;
+    background: var(--green-dim);
+    border-left: 1px solid rgba(52, 211, 153, 0.55);
+    border-right: 1px solid rgba(52, 211, 153, 0.55);
+}
+
+.cop-form-marker {
+    position: absolute;
+    top: -3px;
+    width: 14px;
+    height: 14px;
+    margin-left: -7px;
+    border-radius: 50%;
+    border: 2px solid var(--panel);
+    background: var(--green);
+    box-shadow: 0 0 0 1px var(--border-hi);
+    transition: left 0.25s ease;
+}
+
+.cop-form-marker.is-warn { background: var(--gold); }
+.cop-form-marker.is-crit { background: var(--red); }
+
+.cop-form-scale {
+    display: flex;
+    justify-content: space-between;
+    font-size: 9.5px;
+    color: var(--dim);
+}
+
+.cop-bio-origin {
+    font-size: 10.5px;
+    color: var(--teal);
+    font-family: var(--font-mono);
+}
+
+.cop-bio-note {
+    font-size: 11px;
+    line-height: 1.35;
+    color: var(--muted);
+}
+
+.cop-stat-delta.is-neutral { background: var(--teal-dim); color: var(--teal); }
+
 /* 6 Stat Bars */
 
 .cop-stats-bars-grid {
@@ -2165,6 +2383,96 @@
 .cop-minmax-grid b { color: var(--text); }
 .cop-save-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 
+/* Guia Rapido de Lealdade, Spoil, Fear e Forma */
+
+.cop-bio-guide {
+    margin-top: 14px;
+}
+
+.cop-bio-guide summary {
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+    user-select: none;
+}
+
+.cop-bio-guide[open] summary {
+    color: var(--text);
+    margin-bottom: 12px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid var(--border);
+}
+
+.cop-style-strip {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 12px;
+}
+
+.cop-style-step {
+    padding: 7px 8px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: center;
+}
+
+.cop-style-step strong {
+    font-size: 11.5px;
+    color: var(--text);
+}
+
+.cop-style-step span {
+    font-size: 10px;
+    color: var(--muted);
+}
+
+.cop-style-step.is-current {
+    border-color: var(--teal);
+    background: var(--teal-dim);
+}
+
+.cop-style-step.is-current strong {
+    color: var(--teal);
+}
+
+.cop-bio-guide-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.cop-bio-guide-card {
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--muted);
+}
+
+.cop-bio-guide-card h4 {
+    font-size: 13px;
+    color: var(--text);
+    margin-bottom: 5px;
+}
+
+.cop-bio-guide-card p + p {
+    margin-top: 4px;
+}
+
+.cop-bio-guide-card code {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--teal);
+}
+
 /* Segunda tela boost */
 body.second-screen-mode.on-copilot-tab .cop-hero-headline { font-size: 22px; }
 body.second-screen-mode.on-copilot-tab .cop-duo-title { font-size: 18px; }
@@ -2215,6 +2523,8 @@ body.second-screen-mode.on-copilot-tab .cop-forecast-box { padding: 8px 10px; }
     .dex-var-selects, .unlock-grid, .bio-widgets-grid, .freezer-edit-row { grid-template-columns: 1fr; }
     .compare-grid { grid-template-columns: 1fr; }
     .freezer-edit-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .cop-bio-grid, .cop-bio-guide-grid { grid-template-columns: 1fr; }
+    .cop-style-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 640px) {
