@@ -1005,12 +1005,14 @@
             : (state.lifeStage === 3 ? 1.12 : (state.lifeStage <= 2 ? 0.88 : 0.65));
 
         const weights = routineMode === 'economy'
-            ? { allowBuy: false, buyCostWeight: 0.08, ownedCost: 2.5, restBias: 0.2, endLiWeight: 0.16, fatigueSlope: 0.35 }
+            ? { allowBuy: false, buyCostWeight: 0.08, ownedCost: 2.2, restBias: -0.5, endLiWeight: 0.055, fatigueSlope: 0.30 }
             : (routineMode === 'no_rest'
-                ? { allowBuy: true, buyCostWeight: 0.010, ownedCost: 0.8, restBias: -2.5, endLiWeight: 0.12, fatigueSlope: 0.10 }
-                : { allowBuy: true, buyCostWeight: 0.025, ownedCost: 1.5, restBias: 0.0, endLiWeight: 0.14, fatigueSlope: 0.22 });
+                ? { allowBuy: true, buyCostWeight: 0.014, ownedCost: 0.6, restBias: -1.2, endLiWeight: 0.04, fatigueSlope: 0.26 }
+                : { allowBuy: true, buyCostWeight: 0.032, ownedCost: 1.4, restBias: -0.7, endLiWeight: 0.045, fatigueSlope: 0.28 });
 
         const loyalty = Math.max(0, Math.min(100, Math.floor(((state.loyalSpoil || 0) + (state.loyalFear || 0)) / 2)));
+        const freshLightFail = calcFailAndCheat(0, 0, topLight, state, loyalty).failPct;
+        const freshHardFail = (allowHard && topHard) ? calcFailAndCheat(0, 0, topHard, state, loyalty).failPct : 0;
         const initNuts = state.invCounts instanceof Map ? (state.invCounts.get(23) || 0) : (state.invIds?.has(23) ? 1 : 0);
         const initMint = state.invCounts instanceof Map ? (state.invCounts.get(18) || 0) : (state.invIds?.has(18) ? 1 : 0);
         const hasWeek = state.week !== null && state.week !== undefined && state.week !== '' && Number.isFinite(Number(state.week));
@@ -1083,15 +1085,23 @@
 
                         let stepValue = 0;
                         if (actionType === 'rest') {
-                            const needFactor = Math.min(8.5, baseF * 0.08 + baseS * 0.10);
-                            stepValue = weights.restBias + needFactor;
+                            const baseLI = calcLifespanIndex(baseF, baseS).li;
+                            if (baseF < 15 && baseS < 8) {
+                                stepValue = weights.restBias - 10;
+                            } else if (baseF < 28 && baseS < 16 && baseLI < 45) {
+                                stepValue = weights.restBias - 3.5;
+                            } else {
+                                stepValue = weights.restBias;
+                            }
                         } else {
                             const drillObj = actionType === 'hard' ? topHard : topLight;
                             const rawGain = actionType === 'hard' ? (hardVal * hardPrefBoost) : lightVal;
                             const pre = applyWeeklyItemPreDrill(simState, itemId);
                             const probs = calcFailAndCheat(pre.fatigue, pre.stress, drillObj, state, loyalty);
+                            const freshFail = actionType === 'hard' ? freshHardFail : freshLightFail;
+                            const tiredFailDelta = Math.max(0, probs.failPct - freshFail);
                             const effMult = (probs.successPct + probs.greatPct * 1.45) / 100;
-                            stepValue = rawGain * stageWeight * effMult - probs.failPct * 0.22 - probs.cheatPct * 0.12;
+                            stepValue = Math.max(2.0, rawGain * stageWeight * effMult) - tiredFailDelta * 0.28;
                             if (sim.fatigue > 45) {
                                 stepValue -= (sim.fatigue - 45) * weights.fatigueSlope;
                             }
@@ -1100,14 +1110,14 @@
                         if (sim.extraWeeksLost > 0) {
                             stepValue -= 350 * sim.extraWeeksLost;
                         } else if (sim.li >= 65) {
-                            stepValue -= (sim.li - 64) * 1.8;
+                            stepValue -= (sim.li - 64) * 1.6;
                         }
 
                         const itemPenalty = itemId === 0 ? 0 : (isOwned ? weights.ownedCost : itemCost * weights.buyCostWeight);
                         stepValue -= itemPenalty;
 
                         if (step === 3) {
-                            stepValue -= sim.li * weights.endLiWeight;
+                            stepValue -= Math.max(0, sim.li - 25) * weights.endLiWeight;
                         }
 
                         const nextNuts = itemId === 23 && isOwned ? node.ownedNuts - 1 : node.ownedNuts;

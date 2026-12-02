@@ -848,6 +848,35 @@ function verifyCopilotEngine() {
     const speedEval = copilot.evaluateCopilot(speedSnap, { spoilerMode: 'minmax', buildFocus: 'speed' });
     assert.ok([4, 3].includes(speedEval.recommendation.drill?.primary), 'Foco Veloz deve priorizar drill de SPD ou SKI');
 
+    // 17l. Regressao: monstros jovens/baixa lealdade descansados nao podem ficar travados em Rest, e PostMint segue em Rest nos 3 modos
+    const youngFreshCases = [
+        { name: 'BabyE0', age: 1, lifeStage: 0, fatigue: 0, stress: 0, loyalSpoil: 0, loyalFear: 0, growthRates: [1, 1, 1, 1, 1, 1] },
+        { name: 'BabyFresh', age: 4, lifeStage: 0, fatigue: 0, stress: 0, loyalSpoil: 10, loyalFear: 10, growthRates: [2, 3, 2, 3, 2, 2] },
+        { name: 'ChildMild', age: 25, lifeStage: 1, fatigue: 15, stress: 5, loyalSpoil: 25, loyalFear: 25, growthRates: [2, 3, 2, 3, 2, 2] },
+        { name: 'AdolMid', age: 55, lifeStage: 2, fatigue: 20, stress: 10, loyalSpoil: 50, loyalFear: 50, growthRates: [2, 3, 3, 3, 2, 2] }
+    ];
+    for (const yc of youngFreshCases) {
+        const ySnap = {
+            source: 'live',
+            game: { money: 3000, week: 10, inventory: [], unlockedBreeds: [] },
+            monster: {
+                name: yc.name, main: 'Mocchi', sub: 'Mocchi', age: yc.age,
+                stats: [120, 120, 120, 120, 120, 120], lifespan: 250, initialLifespan: 300,
+                fatigue: yc.fatigue, stress: yc.stress, form: 0,
+                loyalSpoil: yc.loyalSpoil, loyalFear: yc.loyalFear,
+                growthRates: yc.growthRates, lifeStage: yc.lifeStage, lifeType: 0
+            }
+        };
+        for (const rMode of ['economy', 'hybrid', 'no_rest']) {
+            const yEval = copilot.evaluateCopilot(ySnap, { spoilerMode: 'minmax', routineMode: rMode });
+            assert.notEqual(yEval.recommendation.actionType, 'rest', `${yc.name} (${rMode}) descansado nao deve recomendar Rest`);
+        }
+    }
+    for (const rMode of ['economy', 'hybrid', 'no_rest']) {
+        const postMintEv = copilot.evaluateCopilot(mintRestAfter, { spoilerMode: 'minmax', routineMode: rMode });
+        assert.equal(postMintEv.recommendation.actionType, 'rest', `PostMint (${rMode}) com fadiga alta deve manter Rest`);
+    }
+
     console.log('PASS: copilot.js validado (LI, Prime/Peach, Recuperacao, Gostos, Orcamento, Treinador vs Min-Max, Teto 999, Ciclo de Vida, Estimativas, Condicao, Coaching e correcoes Live).');
 }
 
