@@ -55,7 +55,9 @@
             wsUrl: 'ws://127.0.0.1:8765/ws',
             spoilerMode: 'trainer', // 'trainer' | 'minmax'
             goalMode: 'competitive', // 'competitive' | 'breeding'
-            routineMode: 'rest', // 'rest' | 'no_rest'
+            routineMode: 'hybrid', // 'economy' | 'hybrid' | 'no_rest'
+            buildFocus: 'auto', // 'auto' | 'early_farm' | 'physical' | 'magic' | 'speed' | 'tank' | 'custom' | 'breeding'
+            focusStats: [], // 1-2 indices quando buildFocus === 'custom'
             secondScreen: false,
             mockScenario: 'prime_healthy',
             breedingTarget: { childMain: 'Tiger', childSub: 'Suezo' },

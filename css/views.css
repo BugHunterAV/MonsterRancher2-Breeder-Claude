@@ -1168,9 +1168,62 @@
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
-    gap: 10px;
-    padding: 10px 14px;
-    margin-bottom: 14px;
+    gap: 8px 10px;
+    padding: 7px 12px;
+    margin-bottom: 10px;
+}
+
+.cop-focus-select {
+    padding: 5px 9px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.cop-custom-focus-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    margin-bottom: 10px;
+}
+
+.cop-custom-focus-hint {
+    font-size: 11.5px;
+    color: var(--muted);
+}
+
+.cop-focus-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.cop-focus-chip {
+    padding: 4px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+
+.cop-focus-chip:hover {
+    border-color: var(--border-hi);
+    color: var(--text);
+}
+
+.cop-focus-chip.active {
+    background: var(--teal-dim);
+    border-color: var(--teal);
+    color: var(--teal);
 }
 
 .cop-live-bar-left {
@@ -1204,18 +1257,18 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
-    padding: 10px 14px;
-    margin-bottom: 14px;
+    gap: 8px;
+    padding: 7px 12px;
+    margin-bottom: 10px;
 }
 
 .cop-breeding-box select {
-    padding: 6px 10px;
+    padding: 5px 9px;
     border-radius: var(--radius-sm);
     border: 1px solid var(--border);
     background: var(--bg-elev);
     color: var(--text);
-    font-size: 12.5px;
+    font-size: 12px;
 }
 
 .cop-waiting-card {
@@ -1230,12 +1283,27 @@
 
 /* Bloco A: Hero Comando Agora */
 
+.cop-cockpit-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+    gap: 12px;
+    align-items: start;
+    margin-bottom: 12px;
+}
+
+.cop-cockpit-left,
+.cop-cockpit-right {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
 .cop-hero-card {
     border-radius: var(--radius);
     border: 1px solid var(--border);
     background: var(--panel);
-    padding: 16px 18px;
-    margin-bottom: 16px;
+    padding: 12px 14px;
+    margin-bottom: 0;
     box-shadow: var(--shadow);
 }
 
@@ -1273,9 +1341,38 @@
 }
 
 .cop-hero-headline {
-    font-size: 20px;
+    font-size: 17px;
     font-weight: 800;
-    margin-bottom: 12px;
+    margin-bottom: 8px;
+}
+
+.cop-unified-cmd {
+    display: grid;
+    grid-template-columns: minmax(0, 0.85fr) auto minmax(0, 1.35fr);
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-elev);
+    border: 1px solid var(--border-hi);
+}
+
+.cop-cmd-part {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.cop-cmd-part.is-empty {
+    opacity: 0.72;
+}
+
+.cop-cmd-arrow {
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--teal);
+    padding: 0 2px;
 }
 
 .cop-action-duo {
@@ -1611,15 +1708,15 @@
 .cop-mon-banner {
     display: flex;
     align-items: flex-start;
-    gap: 14px;
-    margin-bottom: 14px;
+    gap: 11px;
+    margin-bottom: 10px;
 }
 
 .cop-card-frame {
     position: relative;
     flex: 0 0 auto;
-    width: 74px;
-    height: 92px;
+    width: 60px;
+    height: 74px;
     border-radius: 10px;
     padding: 3px;
     background: var(--bg-elev);
@@ -2146,13 +2243,13 @@
 
 .cop-stats-bars-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 10px;
-    margin-bottom: 14px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px 8px;
+    margin-bottom: 10px;
 }
 
 .cop-stat-bar-card {
-    padding: 8px 10px;
+    padding: 6px 8px;
     border-radius: var(--radius-sm);
     background: var(--bg-elev);
     border: 1px solid var(--border);
@@ -2271,9 +2368,9 @@
 /* Coluna Lateral: Projecao + Bolsa + Cruza */
 
 .cop-section-title {
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 700;
-    margin-bottom: 10px;
+    margin-bottom: 7px;
     display: flex;
     align-items: center;
     gap: 7px;
@@ -2283,15 +2380,15 @@
 .cop-proj-list, .cop-drills-list, .cop-alerts-list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 5px;
 }
 
 .cop-proj-row {
     display: grid;
-    grid-template-columns: 68px auto 1fr auto;
+    grid-template-columns: 62px auto 1fr auto;
     align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
+    gap: 6px;
+    padding: 5px 8px;
     border-radius: var(--radius-sm);
     background: var(--bg-elev);
     border: 1px solid var(--border);
@@ -2320,7 +2417,7 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-    margin-bottom: 10px;
+    margin-bottom: 7px;
 }
 
 .cop-peach-pill {
@@ -2649,12 +2746,22 @@ body.second-screen-mode.on-copilot-tab .cop-forecast-box { padding: 8px 10px; }
     .exp-compare-grid,
     .tgt-parents-pair,
     .cop-main-grid,
+    .cop-cockpit-grid,
+    .cop-unified-cmd,
     .cop-setup-grid,
     .cop-action-duo,
     .cop-coaching-bar,
     .cop-drawer-grid,
     .cop-forecast-cols {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .cop-cmd-arrow {
+        display: none;
+    }
+
+    .cop-stats-bars-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .cop-drill-summary {

@@ -399,7 +399,7 @@ function verifyCopilotEngine() {
     assert.equal(primeEval.mode, 'prime_push');
     assert.ok(primeEval.alerts.some(a => a.title.includes('Golden Peach') && a.priority === 'critical'), 'Deve alertar sobre Golden Peach no Prime');
     assert.ok(primeEval.afterOutcome && typeof primeEval.afterOutcome.li === 'number', 'Deve retornar afterOutcome com LI previsto');
-    assert.equal(primeEval.projection.length, 3);
+    assert.equal(primeEval.projection.length, 4);
     assert.ok('itemId' in primeEval.projection[0] && primeEval.projection[0].drillId, 'Projecao deve incluir itemId e drillId para icones');
     assert.equal(primeEval.metrics.visible, true);
 
@@ -762,6 +762,91 @@ function verifyCopilotEngine() {
 
     const tourneyOut = copilot.simulateActionOutcome(tigerState, 0, 'tournament');
     assert.ok(tourneyOut.stress < tigerState.stress, 'Torneio deve reduzir estresse no MR2 DX, nao aumentar');
+
+    // 17h. Precos oficiais de loja no ITEM_CATALOG
+    assert.equal(copilot.ITEM_CATALOG[0].cost, 10, 'Potato custa 10G');
+    assert.equal(copilot.ITEM_CATALOG[3].cost, 50, 'Milk custa 50G');
+    assert.equal(copilot.ITEM_CATALOG[1].cost, 100, 'Fish custa 100G');
+    assert.equal(copilot.ITEM_CATALOG[4].cost, 150, 'Cup Jelly custa 150G');
+    assert.equal(copilot.ITEM_CATALOG[2].cost, 300, 'Meat custa 300G');
+    assert.equal(copilot.ITEM_CATALOG[5].cost, 500, 'Tablets custa 500G');
+    assert.equal(copilot.ITEM_CATALOG[18].cost, 200, 'Mint Leaf custa 200G');
+    assert.equal(copilot.ITEM_CATALOG[23].cost, 200, 'Nuts Oil custa 200G');
+    assert.equal(copilot.ITEM_CATALOG[30].cost, 150, 'Magic Banana custa 150G');
+    [7, 8, 9].forEach(id => assert.equal(copilot.ITEM_CATALOG[id].cost, 0, `Item passivo ${id} deve ter custo 0G`));
+
+    // 17i. Estabilidade pos-item (Mint Leaf seguido de Rest nao vira treino apos itemUsed=true)
+    const mintRestBefore = {
+        source: 'live',
+        game: { money: 2000, week: 10, inventory: [], unlockedBreeds: [] },
+        monster: {
+            name: 'PostMint', main: 'Tiger', sub: 'Tiger', age: 120,
+            stats: [250, 200, 400, 450, 380, 150], lifespan: 220, initialLifespan: 320,
+            fatigue: 42, stress: 18, form: 0, loyalSpoil: 70, loyalFear: 60,
+            growthRates: [2, 2, 4, 5, 3, 1], lifeStage: 4, lifeType: 2, itemUsed: false
+        }
+    };
+    const mintRestAfter = {
+        ...mintRestBefore,
+        monster: { ...mintRestBefore.monster, stress: 0, itemUsed: true }
+    };
+    const mintEvalAfter = copilot.evaluateCopilot(mintRestAfter, { spoilerMode: 'minmax', routineMode: 'hybrid' });
+    assert.equal(mintEvalAfter.recommendation.actionType, 'rest', 'Apos usar Mint Leaf (itemUsed=true) com fadiga alta, deve manter Rest em vez de virar treino');
+
+    // 17j. Simulacao de 12 semanas para modos Hibrido e No-Rest (com Rest de seguranca quando sem Tablets/Pot)
+    const run12Weeks = (mode, money) => {
+        const sim = {
+            source: 'live',
+            game: { money, week: 1, inventory: [], unlockedBreeds: [] },
+            monster: {
+                name: `Sim_${mode}`, main: 'Tiger', sub: 'Tiger', age: 100,
+                stats: [220, 180, 380, 420, 350, 140], lifespan: 240, initialLifespan: 320,
+                fatigue: 0, stress: 0, form: 0, loyalSpoil: 75, loyalFear: 65,
+                growthRates: [2, 2, 4, 5, 3, 1], lifeStage: 4, lifeType: 2
+            }
+        };
+        let rests = 0;
+        let items = 0;
+        let extraLossWeeks = 0;
+        for (let w = 0; w < 12; w++) {
+            const evW = copilot.evaluateCopilot(sim, { spoilerMode: 'minmax', routineMode: mode });
+            if (evW.recommendation.actionType === 'rest') rests++;
+            if (evW.recommendation.itemId !== 0) items++;
+            if ((evW.afterOutcome?.extraWeeksLost || 0) > 0) extraLossWeeks++;
+            sim.monster.fatigue = evW.afterOutcome.fatigue;
+            sim.monster.stress = evW.afterOutcome.stress;
+            sim.monster.age++;
+            sim.game.week++;
+            sim.game.money = Math.max(0, sim.game.money - (evW.recommendation.itemCost || 0));
+        }
+        return { rests, items, extraLossWeeks, moneyLeft: sim.game.money };
+    };
+    const hybrid12 = run12Weeks('hybrid', 5000);
+    assert.ok(hybrid12.rests >= 1 && hybrid12.items >= 1, `Modo Hibrido deve combinar itens e Rest em 12 semanas (rests=${hybrid12.rests}, items=${hybrid12.items})`);
+    assert.equal(hybrid12.extraLossWeeks, 0, 'Modo Hibrido nao deve queimar semanas extras de vida');
+
+    const noRest12 = run12Weeks('no_rest', 5000);
+    assert.ok(noRest12.rests >= 1, `Modo No-Rest sem Tablets/Pot deve intercalar Rest de seguranca quando necessario (rests=${noRest12.rests})`);
+    assert.equal(noRest12.extraLossWeeks, 0, 'Modo No-Rest nao deve queimar semanas extras de vida por falta de Rest');
+
+    // 17k. Modos de Foco de Treino (BUILD_FOCUSES)
+    const customPowSnap = copilot.buildMockSnapshot('prime_healthy');
+    const customPowEval = copilot.evaluateCopilot(customPowSnap, { spoilerMode: 'minmax', buildFocus: 'custom', focusStats: [1] });
+    assert.equal(customPowEval.recommendation.drill?.primary, 1, 'Foco Manual em POW deve priorizar drill de Power');
+
+    const tankSnap = copilot.buildMockSnapshot('prime_healthy');
+    tankSnap.monster.growthRates = [3, 3, 3, 3, 3, 3];
+    const tankEval = copilot.evaluateCopilot(tankSnap, { spoilerMode: 'minmax', buildFocus: 'tank' });
+    assert.ok([0, 5].includes(tankEval.recommendation.drill?.primary), 'Foco Tanque deve priorizar drill de LIF ou DEF');
+
+    const earlySnap = copilot.buildMockSnapshot('prime_healthy');
+    const earlyEval = copilot.evaluateCopilot(earlySnap, { spoilerMode: 'minmax', buildFocus: 'early_farm' });
+    assert.ok([1, 2, 3].includes(earlyEval.recommendation.drill?.primary), 'Foco Early Farm deve priorizar atributo ofensivo/precisao');
+
+    const speedSnap = copilot.buildMockSnapshot('prime_healthy');
+    speedSnap.monster.growthRates = [3, 3, 3, 3, 3, 3];
+    const speedEval = copilot.evaluateCopilot(speedSnap, { spoilerMode: 'minmax', buildFocus: 'speed' });
+    assert.ok([4, 3].includes(speedEval.recommendation.drill?.primary), 'Foco Veloz deve priorizar drill de SPD ou SKI');
 
     console.log('PASS: copilot.js validado (LI, Prime/Peach, Recuperacao, Gostos, Orcamento, Treinador vs Min-Max, Teto 999, Ciclo de Vida, Estimativas, Condicao, Coaching e correcoes Live).');
 }

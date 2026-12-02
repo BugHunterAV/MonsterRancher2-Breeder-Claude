@@ -37,8 +37,10 @@
         saveCopilotPrefs({
             wsUrl: c.wsUrl,
             spoilerMode: c.spoilerMode,
-            goalMode: c.goalMode,
+            goalMode: c.buildFocus === 'breeding' ? 'breeding' : 'competitive',
             routineMode: c.routineMode,
+            buildFocus: c.buildFocus,
+            focusStats: Array.isArray(c.focusStats) ? c.focusStats.slice(0, 2) : [],
             secondScreen: c.secondScreen,
             mockScenario: c.mockScenario,
             breedingTarget: c.breedingTarget
@@ -52,8 +54,27 @@
         const c = appState.copilot;
         if (typeof saved.wsUrl === 'string' && saved.wsUrl.trim()) c.wsUrl = saved.wsUrl.trim();
         if (saved.spoilerMode === 'minmax' || saved.spoilerMode === 'trainer') c.spoilerMode = saved.spoilerMode;
-        if (saved.goalMode === 'breeding' || saved.goalMode === 'competitive') c.goalMode = saved.goalMode;
-        if (saved.routineMode === 'no_rest' || saved.routineMode === 'rest') c.routineMode = saved.routineMode;
+        if (saved.routineMode === 'rest') c.routineMode = 'economy';
+        else if (saved.routineMode === 'economy' || saved.routineMode === 'hybrid' || saved.routineMode === 'no_rest') c.routineMode = saved.routineMode;
+
+        const validFocuses = typeof BUILD_FOCUSES !== 'undefined'
+            ? Object.keys(BUILD_FOCUSES)
+            : ['auto', 'early_farm', 'physical', 'magic', 'speed', 'tank', 'custom', 'breeding'];
+        if (typeof saved.buildFocus === 'string' && validFocuses.includes(saved.buildFocus)) {
+            c.buildFocus = saved.buildFocus;
+        } else if (saved.goalMode === 'breeding') {
+            c.buildFocus = 'breeding';
+        }
+        c.goalMode = c.buildFocus === 'breeding' ? 'breeding' : 'competitive';
+
+        if (Array.isArray(saved.focusStats)) {
+            const seen = new Set();
+            c.focusStats = saved.focusStats
+                .map(n => Number(n))
+                .filter(n => Number.isInteger(n) && n >= 0 && n <= 5 && !seen.has(n) && seen.add(n))
+                .slice(0, 2);
+        }
+
         c.secondScreen = Boolean(saved.secondScreen);
         if (typeof saved.mockScenario === 'string') c.mockScenario = saved.mockScenario;
         if (saved.breedingTarget && MONSTER_DATA[saved.breedingTarget.childMain]) {
@@ -422,11 +443,14 @@
         }
         const snap = appState.copilot.snapshot;
         if (!snap || !snap.monster) return;
+        const c = appState.copilot;
         advanceMockSnapshot(snap, {
-            spoilerMode: appState.copilot.spoilerMode,
-            goalMode: appState.copilot.goalMode,
-            routineMode: appState.copilot.routineMode,
-            breedingTarget: appState.copilot.breedingTarget
+            spoilerMode: c.spoilerMode,
+            goalMode: c.buildFocus === 'breeding' ? 'breeding' : 'competitive',
+            routineMode: c.routineMode,
+            buildFocus: c.buildFocus,
+            focusStats: c.focusStats,
+            breedingTarget: c.breedingTarget
         }, steps);
         updateConnectionBadge('mock', `DEMO · ${snap.monster.name} (Sem ${snap.game?.week ?? '-'})`, 'DEMO');
         renderCopilotDashboard();
@@ -488,15 +512,22 @@
         document.querySelectorAll('[data-cop-spoiler]').forEach(btn => {
             btn.classList.toggle('active', btn.dataset.copSpoiler === c.spoilerMode);
         });
-        document.querySelectorAll('[data-cop-goal]').forEach(btn => {
-            btn.classList.toggle('active', btn.dataset.copGoal === c.goalMode);
-        });
         document.querySelectorAll('[data-cop-routine]').forEach(btn => {
             btn.classList.toggle('active', btn.dataset.copRoutine === c.routineMode);
         });
 
+        const focusSel = $('cop-build-focus');
+        if (focusSel) focusSel.value = c.buildFocus || 'auto';
+
+        const customBox = $('cop-custom-focus-box');
+        if (customBox) customBox.style.display = c.buildFocus === 'custom' ? '' : 'none';
+        const activeStats = Array.isArray(c.focusStats) ? c.focusStats : [];
+        document.querySelectorAll('[data-cop-focus-stat]').forEach(btn => {
+            btn.classList.toggle('active', activeStats.includes(Number(btn.dataset.copFocusStat)));
+        });
+
         const box = $('cop-breeding-box');
-        if (box) box.style.display = c.goalMode === 'breeding' ? '' : 'none';
+        if (box) box.style.display = c.buildFocus === 'breeding' ? '' : 'none';
 
         if ($('cop-tgt-main') && c.breedingTarget?.childMain) {
             $('cop-tgt-main').value = c.breedingTarget.childMain;
@@ -511,8 +542,10 @@
 
         const ev = evaluateCopilot(c.snapshot, {
             spoilerMode: c.spoilerMode,
-            goalMode: c.goalMode,
+            goalMode: c.buildFocus === 'breeding' ? 'breeding' : 'competitive',
             routineMode: c.routineMode,
+            buildFocus: c.buildFocus,
+            focusStats: c.focusStats,
             breedingTarget: c.breedingTarget
         });
         c.lastEvaluation = ev;
@@ -562,16 +595,19 @@
         if ($('cop-hero-headline')) $('cop-hero-headline').textContent = ev.headline;
         if ($('cop-hero-reason')) $('cop-hero-reason').textContent = ev.reason;
 
-        // Duo Card 1: Item
+        // Comando Unificado 1: Item
+        const itemCard = $('cop-hero-item-card');
+        if (itemCard) itemCard.classList.toggle('is-empty', ev.recommendation.itemId === 0);
+
         const itemIcoEl = $('cop-hero-item-ico');
         if (itemIcoEl && typeof GameIcons !== 'undefined') {
-            itemIcoEl.innerHTML = GameIcons.item(ev.recommendation.itemId, 48);
+            itemIcoEl.innerHTML = GameIcons.item(ev.recommendation.itemId, 40);
         }
         if ($('cop-hero-item')) $('cop-hero-item').textContent = ev.recommendation.itemLabel;
         if ($('cop-hero-cost')) {
             const costEl = $('cop-hero-cost');
             if (ev.recommendation.itemId === 0) {
-                costEl.textContent = 'Economize ouro esta semana';
+                costEl.textContent = ev.monster.itemUsed ? 'Ja usado (0G)' : 'Sem gasto (0G)';
                 costEl.className = 'cop-duo-sub';
             } else if (ev.recommendation.itemOwned) {
                 costEl.textContent = 'Na bolsa (0G)';
@@ -582,7 +618,7 @@
             }
         }
 
-        // Duo Card 2: Drill / Acao
+        // Comando Unificado 2: Drill / Acao
         const d = ev.recommendation.drill;
         const actKey = (ev.recommendation.actionType === 'rest' || ev.recommendation.actionType === 'freeze' || ev.recommendation.actionType === 'tournament')
             ? ev.recommendation.actionType
@@ -590,7 +626,7 @@
 
         const actIcoEl = $('cop-hero-action-ico');
         if (actIcoEl && typeof GameIcons !== 'undefined') {
-            actIcoEl.innerHTML = GameIcons.action(actKey, 48);
+            actIcoEl.innerHTML = GameIcons.action(actKey, 40);
         }
         if ($('cop-hero-action')) {
             if (ev.recommendation.actionType === 'rest') $('cop-hero-action').textContent = 'Rest (Descansar)';
@@ -1377,19 +1413,38 @@
             renderCopilotDashboard();
         });
 
-        $('cop-goal-control')?.addEventListener('click', e => {
-            const btn = e.target.closest('[data-cop-goal]');
+        $('cop-routine-control')?.addEventListener('click', e => {
+            const btn = e.target.closest('[data-cop-routine]');
             if (!btn) return;
-            appState.copilot.goalMode = btn.dataset.copGoal;
+            appState.copilot.routineMode = btn.dataset.copRoutine;
             persistCopilotPrefs();
             syncCopilotControlsUI();
             renderCopilotDashboard();
         });
 
-        $('cop-routine-control')?.addEventListener('click', e => {
-            const btn = e.target.closest('[data-cop-routine]');
+        $('cop-build-focus')?.addEventListener('change', e => {
+            const focus = e.target.value || 'auto';
+            appState.copilot.buildFocus = focus;
+            appState.copilot.goalMode = focus === 'breeding' ? 'breeding' : 'competitive';
+            persistCopilotPrefs();
+            syncCopilotControlsUI();
+            renderCopilotDashboard();
+        });
+
+        $('cop-custom-focus-box')?.addEventListener('click', e => {
+            const btn = e.target.closest('[data-cop-focus-stat]');
             if (!btn) return;
-            appState.copilot.routineMode = btn.dataset.copRoutine;
+            const idx = Number(btn.dataset.copFocusStat);
+            if (!Number.isInteger(idx) || idx < 0 || idx > 5) return;
+            const current = Array.isArray(appState.copilot.focusStats) ? appState.copilot.focusStats.slice() : [];
+            const pos = current.indexOf(idx);
+            if (pos >= 0) {
+                current.splice(pos, 1);
+            } else {
+                current.push(idx);
+                if (current.length > 2) current.shift();
+            }
+            appState.copilot.focusStats = current;
             persistCopilotPrefs();
             syncCopilotControlsUI();
             renderCopilotDashboard();
