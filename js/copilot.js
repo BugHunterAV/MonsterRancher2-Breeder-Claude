@@ -12,9 +12,49 @@
         ? require('./breeding.js')
         : root;
 
-    const { STAT_ABBR, STAT_NAMES, GAIN_TO_GRADE, MONSTER_DATA } = dataRef;
+    const { STAT_ABBR, STAT_NAMES, GAIN_TO_GRADE, GAIN_TO_MULT, MONSTER_DATA } = dataRef;
+    const STAT_GAIN_MULT = GAIN_TO_MULT || { 0: 0.0, 1: 0.0, 2: 0.5, 3: 1.0, 4: 1.5, 5: 2.0 };
     const { getVariation } = varRef;
     const { calc_adjusted, get_baseline_order, count_matches, get_combined_gains, normalizeParentSub } = breedRef;
+
+    const LIFE_STAGE_MULTIPLIERS = {
+        0: 0.30,
+        1: 0.50,
+        2: 0.70,
+        3: 0.85,
+        4: 1.00,
+        5: 0.90,
+        6: 0.80,
+        7: 0.65,
+        8: 0.45,
+        9: 0.25
+    };
+
+    const LIFE_STAGE_SHORT_FOCUS = {
+        0: 'Adaptar',
+        1: 'Errantry',
+        2: 'Errantry',
+        3: 'Limpar LI',
+        4: 'Auge + Peach',
+        5: 'Push Final',
+        6: 'Torneios',
+        7: 'Torneios',
+        8: 'Congelar',
+        9: 'Congelar'
+    };
+
+    const LIFE_STAGE_SHORT_LABELS = {
+        0: 'Bebe',
+        1: 'Crianca',
+        2: 'Adolesc.',
+        3: 'Pre-Prime',
+        4: 'Prime',
+        5: 'Sub-Prime',
+        6: 'Veterano',
+        7: 'Idoso',
+        8: 'Velhice',
+        9: 'Crepusculo'
+    };
 
     const LIFE_STAGES = [
         { id: 0, key: 'Baby', label: 'Bebe', phase: 'early', desc: 'Inicio da vida; ganhos baixos, otimo para adaptar rotina.' },
@@ -1105,6 +1145,9 @@
                             if (sim.fatigue > 45) {
                                 stepValue -= (sim.fatigue - 45) * weights.fatigueSlope;
                             }
+                            if (sim.stress > 24) {
+                                stepValue -= (sim.stress - 24) * 0.42;
+                            }
                         }
 
                         if (sim.extraWeeksLost > 0) {
@@ -1486,6 +1529,217 @@
         return { calendar, monthlyFood, discipline, formAction };
     }
 
+    function buildVitalitySummary(state, afterOutcome, spoilerMode = 'trainer') {
+        const showExact = spoilerMode === 'minmax';
+        const fNow = Math.max(0, Math.floor(Number(state.fatigue) || 0));
+        const fNext = afterOutcome ? Math.max(0, Math.floor(Number(afterOutcome.fatigue) || 0)) : fNow;
+        const sNow = Math.max(0, Math.floor(Number(state.stress) || 0));
+        const sNext = afterOutcome ? Math.max(0, Math.floor(Number(afterOutcome.stress) || 0)) : sNow;
+
+        const fatigueZone = fNow >= 60 ? 'critical' : (fNow >= 40 ? 'caution' : 'safe');
+        const fatigueLabel = fNow >= 60 ? 'Critica' : (fNow >= 40 ? 'Moderada' : (fNow >= 20 ? 'Leve' : 'Descansado'));
+
+        const stressZone = sNow >= 30 ? 'critical' : (sNow >= 18 ? 'caution' : 'safe');
+        const stressLabel = sNow >= 30 ? 'Critico' : (sNow >= 18 ? 'Tenso' : (sNow >= 10 ? 'Estavel' : 'Calmo'));
+
+        const toFatiguePct = v => Math.max(2, Math.min(98, Math.round((Math.max(0, v) / 100) * 100)));
+        const toStressPct = v => Math.max(2, Math.min(98, Math.round((Math.max(0, v) / 60) * 100)));
+
+        return {
+            fatigue: {
+                pct: toFatiguePct(fNow),
+                afterPct: toFatiguePct(fNext),
+                zone: fatigueZone,
+                label: fatigueLabel,
+                value: showExact ? fNow : null,
+                afterValue: showExact ? fNext : null
+            },
+            stress: {
+                pct: toStressPct(sNow),
+                afterPct: toStressPct(sNext),
+                warnMarkPct: 50,
+                zone: stressZone,
+                label: stressLabel,
+                value: showExact ? sNow : null,
+                afterValue: showExact ? sNext : null
+            }
+        };
+    }
+
+    function buildMonsterTrainingProfile(state, options = {}) {
+        if (!state) return null;
+        const buildFocus = normalizeBuildFocus(options.buildFocus, options.goalMode);
+        const goalMode = buildFocus === 'breeding' ? 'breeding' : 'competitive';
+        const focusStats = Array.isArray(options.focusStats) ? options.focusStats.slice(0, 2) : [];
+        const priorityStats = derivePriorityStats(state, options.priorityStats, buildFocus, focusStats);
+        const alignmentInfo = goalMode === 'breeding'
+            ? evaluateBreedingAlignment(state, options.breedingTarget)
+            : null;
+        const rankedDrills = options.rankedDrills
+            || rankDrills(state, 'both', priorityStats, alignmentInfo, 'minmax', null, buildFocus, focusStats);
+
+        const statMultipliers = [0, 1, 2, 3, 4, 5].map(idx => {
+            const gr = state.growthRates[idx] || 1;
+            const grade = GAIN_TO_GRADE[gr] || 'C';
+            const mult = STAT_GAIN_MULT[gr] ?? 1.0;
+            return {
+                statIndex: idx,
+                abbr: STAT_ABBR[idx],
+                name: STAT_NAMES[idx],
+                value: state.stats[idx],
+                growthRate: gr,
+                grade,
+                mult,
+                multLabel: `${mult.toFixed(1)}x`,
+                isCapped: state.stats[idx] >= STAT_CAP,
+                isTop: gr >= 4
+            };
+        });
+
+        const openDrills = rankedDrills.filter(d => !d.isCapped);
+        const poolDrills = openDrills.length ? openDrills : rankedDrills;
+        const picked = [];
+        const pickedIds = new Set();
+
+        const bestHard = poolDrills.find(d => d.type === 'hard');
+        const bestLight = poolDrills.find(d => d.type === 'light');
+        [poolDrills[0], bestHard, bestLight].forEach(d => {
+            if (d && !pickedIds.has(d.id)) {
+                picked.push(d);
+                pickedIds.add(d.id);
+            }
+        });
+        for (const d of poolDrills) {
+            if (picked.length >= 4) break;
+            if (!pickedIds.has(d.id)) {
+                picked.push(d);
+                pickedIds.add(d.id);
+            }
+        }
+        picked.sort((a, b) => b.score - a.score);
+
+        const formatSkillEntry = (d) => {
+            const effRate = d.swimBug ? (state.growthRates[0] || 1) : (state.growthRates[d.primary] || 1);
+            const table = d.type === 'hard' ? HARD_PRIMARY_GAIN_TABLE : LIGHT_GAIN_TABLE;
+            const [curMin, curMax] = table[state.lifeStage][Math.max(0, Math.min(4, effRate - 1))];
+            const [primeMin, primeMax] = table[4][Math.max(0, Math.min(4, effRate - 1))];
+            const mult = STAT_GAIN_MULT[effRate] ?? 1.0;
+            return {
+                drillId: d.id,
+                name: d.name,
+                type: d.type,
+                primaryIndex: d.primary,
+                primaryAbbr: d.primaryAbbr,
+                primaryGrade: GAIN_TO_GRADE[effRate] || d.primaryGrade,
+                primaryMult: mult,
+                primaryMultLabel: `${mult.toFixed(1)}x`,
+                secondaryAbbr: d.secondaryAbbr,
+                penaltyAbbr: d.penaltyAbbr,
+                swimBug: Boolean(d.swimBug),
+                isCapped: Boolean(d.isCapped),
+                currentMin: curMin,
+                currentMax: curMax,
+                currentRange: `+${curMin}-${curMax}`,
+                primeMin,
+                primeMax,
+                primeRange: `+${primeMin}-${primeMax}`
+            };
+        };
+
+        const bestSkills = picked.map(formatSkillEntry);
+        const defaultLightDrill = bestLight || DRILLS.find(d => d.type === 'light');
+        const defaultHardDrill = bestHard || DRILLS.find(d => d.type === 'hard');
+
+        const thresholds = LIFE_STAGE_THRESHOLDS[state.lifeType] || LIFE_STAGE_THRESHOLDS[0];
+        const initLife = Math.max(1, Number(state.initialLifespan) || 300);
+
+        const buildStageTableForPair = (lightDrill, hardDrill) => {
+            const lightEffRate = lightDrill
+                ? (lightDrill.swimBug ? (state.growthRates[0] || 1) : (state.growthRates[lightDrill.primary] || 1))
+                : 1;
+            const hardEffRate = hardDrill
+                ? (hardDrill.swimBug ? (state.growthRates[0] || 1) : (state.growthRates[hardDrill.primary] || 1))
+                : null;
+
+            return LIFE_STAGES.map((st, s) => {
+                const prevThr = s === 0 ? 0 : thresholds[s - 1];
+                const curThr = Math.min(1, thresholds[s]);
+                const startWeek = Math.round(prevThr * initLife);
+                const endWeek = Math.round(curThr * initLife);
+                const durationWeeks = Math.max(1, endWeek - startWeek);
+                const mult = LIFE_STAGE_MULTIPLIERS[s] ?? 0.5;
+
+                const [lMin, lMax] = LIGHT_GAIN_TABLE[s][Math.max(0, Math.min(4, lightEffRate - 1))];
+                const hardPair = hardEffRate !== null
+                    ? HARD_PRIMARY_GAIN_TABLE[s][Math.max(0, Math.min(4, hardEffRate - 1))]
+                    : null;
+
+                return {
+                    stage: s,
+                    key: st.key,
+                    label: st.label,
+                    shortLabel: LIFE_STAGE_SHORT_LABELS[s] || st.label,
+                    phase: st.phase,
+                    isCurrent: s === state.lifeStage,
+                    isPassed: s < state.lifeStage,
+                    isPrime: s === 4,
+                    mult,
+                    multLabel: `${mult.toFixed(2)}x`,
+                    efficiencyPct: Math.round(mult * 100),
+                    focus: LIFE_STAGE_SHORT_FOCUS[s] || '',
+                    startWeek,
+                    endWeek,
+                    durationWeeks,
+                    lightMin: lMin,
+                    lightMax: lMax,
+                    lightRange: `+${lMin}-${lMax}`,
+                    hardMin: hardPair ? hardPair[0] : null,
+                    hardMax: hardPair ? hardPair[1] : null,
+                    hardRange: hardPair ? `+${hardPair[0]}-${hardPair[1]}` : '-'
+                };
+            });
+        };
+
+        const statStageViews = {};
+        for (let idx = 0; idx < 6; idx++) {
+            const lDrill = DRILLS.find(d => d.type === 'light' && d.primary === idx) || null;
+            const hDrill = DRILLS.find(d => d.type === 'hard' && d.primary === idx) || null;
+            const lRate = lDrill ? (state.growthRates[lDrill.primary] || 1) : 1;
+            const hRate = hDrill ? (hDrill.swimBug ? (state.growthRates[0] || 1) : (state.growthRates[hDrill.primary] || 1)) : null;
+            statStageViews[idx] = {
+                statIndex: idx,
+                statAbbr: STAT_ABBR[idx],
+                lightDrill: lDrill ? { id: lDrill.id, name: lDrill.name, primaryAbbr: STAT_ABBR[lDrill.primary], grade: GAIN_TO_GRADE[lRate] || 'C', swimBug: false } : null,
+                hardDrill: hDrill ? { id: hDrill.id, name: hDrill.name, primaryAbbr: STAT_ABBR[hDrill.primary], grade: GAIN_TO_GRADE[hRate] || 'C', swimBug: Boolean(hDrill.swimBug) } : null,
+                rows: buildStageTableForPair(lDrill, hDrill)
+            };
+        }
+
+        const defLightRate = defaultLightDrill ? (state.growthRates[defaultLightDrill.primary] || 1) : 1;
+        const defHardRate = defaultHardDrill
+            ? (defaultHardDrill.swimBug ? (state.growthRates[0] || 1) : (state.growthRates[defaultHardDrill.primary] || 1))
+            : 1;
+        const focusMeta = BUILD_FOCUSES.find(f => f.id === buildFocus);
+
+        return {
+            variationName: state.variationName || state.main,
+            lifeTypeInfo: state.lifeTypeInfo,
+            focusId: buildFocus,
+            focusLabel: focusMeta ? focusMeta.label : 'Auto (Genetica)',
+            currentStage: state.lifeStage,
+            currentStageLabel: state.lifeStageInfo.label,
+            currentMultLabel: `${(LIFE_STAGE_MULTIPLIERS[state.lifeStage] ?? 0.5).toFixed(2)}x`,
+            statMultipliers,
+            bestSkills,
+            defaultPair: {
+                lightDrill: defaultLightDrill ? { id: defaultLightDrill.id, name: defaultLightDrill.name, primaryIndex: defaultLightDrill.primary, primaryAbbr: STAT_ABBR[defaultLightDrill.primary], grade: GAIN_TO_GRADE[defLightRate] || 'C', swimBug: false } : null,
+                hardDrill: defaultHardDrill ? { id: defaultHardDrill.id, name: defaultHardDrill.name, primaryIndex: defaultHardDrill.primary, primaryAbbr: STAT_ABBR[defaultHardDrill.primary], grade: GAIN_TO_GRADE[defHardRate] || 'C', swimBug: Boolean(defaultHardDrill.swimBug) } : null
+            },
+            stageExamples: buildStageTableForPair(defaultLightDrill, defaultHardDrill),
+            statStageViews
+        };
+    }
+
     function evaluateCopilot(rawInput, options = {}) {
         const state = normalizeSnapshot(rawInput);
         if (!state) {
@@ -1506,6 +1760,7 @@
             : null;
 
         const currentLI = calcLifespanIndex(state.fatigue, state.stress);
+        const lifeMeta = calcLifeStageFromLifespan(state.lifespan, state.initialLifespan, state.lifeType);
         const alerts = [];
 
         // 1. Alertas de Pêssego (Golden / Silver Peach)
@@ -1530,6 +1785,16 @@
                 message: hasSilver
                     ? 'Voce tem Silver Peach no inventario e ja usou o Golden Peach. Hora ideal para estender +25 semanas.'
                     : 'Momento bom para aplicar Silver Peach (+25 semanas) apos o Golden Peach.'
+            });
+        } else if (state.lifeStage === 3 && lifeMeta.weeksToNextStage <= 4) {
+            alerts.push({
+                level: 'info',
+                priority: 'secondary',
+                itemId: 26,
+                title: 'Prime Chegando',
+                message: spoilerMode === 'minmax'
+                    ? `Faltam ~${lifeMeta.weeksToNextStage} semanas para o Prime: entre descansado e prepare a Golden Peach.`
+                    : 'Seu monstro esta prestes a entrar no auge (Prime): mantenha a energia limpa e guarde uma Golden Peach.'
             });
         }
 
@@ -1560,7 +1825,19 @@
             });
         }
 
-        // 3. Alertas de Orcamento, Forma, Lealdade
+        // 3. Alertas de Estresse 2x, Orcamento, Forma, Lealdade
+        if (state.stress >= 28) {
+            alerts.push({
+                level: 'warn',
+                priority: 'critical',
+                itemId: 18,
+                title: 'Estresse Elevado (Peso 2x na Vida)',
+                message: spoilerMode === 'minmax'
+                    ? `Estresse em ${state.stress} (pesa ${state.stress * 2} no LI). Use Mint Leaf (-50%), Tablets mensais ou Gemini's Pot.`
+                    : 'Nivel de tensao alto: o estresse consome o dobro da longevidade. Priorize Mint Leaf, Tablets ou descanso.'
+            });
+        }
+
         const lowBudget = state.money < 400 && !state.invIds.has(23) && !state.invIds.has(18);
         if (lowBudget) {
             alerts.push({
@@ -1805,7 +2082,7 @@
                     severity = 'warn';
                     headline = `Fase de Declinio: Torneios ou ${chosenDrill.name}`;
                     reason = `Ganhos reduzidos no declinio; priorize torneios de Rank ou ${chosenDrill.name} seguro.${lookaheadNote}`;
-                } else if ((state.lifeStage === 1 || state.lifeStage === 2) && currentLI.li < 30 && goalMode === 'competitive' && state.money >= 2000 && (buildFocus === 'auto' || buildFocus === 'early_farm')) {
+                } else if ((state.lifeStage === 1 || state.lifeStage === 2) && currentLI.li < 30 && goalMode === 'competitive' && state.money >= 2000 && state.stats.reduce((a, b) => a + b, 0) >= 500 && (buildFocus === 'auto' || buildFocus === 'early_farm')) {
                     mode = 'errantry_window';
                     severity = 'info';
                     headline = `Janela de Errantry ou ${chosenDrill.name} (+${chosenDrill.primaryAbbr})`;
@@ -1881,8 +2158,6 @@
             };
         }
 
-        const lifeMeta = calcLifeStageFromLifespan(state.lifespan, state.initialLifespan, state.lifeType);
-
         // Visibilidade condicionada ao modo Treinador vs Min-Max
         const trainerStatusLabel = currentLI.zone === 'critical'
             ? 'Esgotado — Risco de Vida'
@@ -1921,6 +2196,15 @@
             };
 
         const coaching = prelimCoaching;
+        const vitality = buildVitalitySummary(state, afterOutcome, spoilerMode);
+        const trainingProfile = buildMonsterTrainingProfile(state, {
+            priorityStats: options.priorityStats,
+            buildFocus,
+            goalMode,
+            focusStats,
+            breedingTarget: options.breedingTarget,
+            rankedDrills: rankedAll
+        });
 
         return {
             ready: true,
@@ -1944,6 +2228,8 @@
                 forecast: recForecast
             },
             afterOutcome,
+            vitality,
+            trainingProfile,
             condition,
             coaching,
             priorityStats: priorityStats.map(idx => ({ index: idx, abbr: STAT_ABBR[idx], name: STAT_NAMES[idx], grade: GAIN_TO_GRADE[state.growthRates[idx]] })),
@@ -2192,6 +2478,14 @@
                 if (itemCost > 0) {
                     snap.game.money = Math.max(0, (snap.game.money || 0) - itemCost);
                 }
+                if ((snap.game.week % 4) === 0) {
+                    const food = evalNow?.coaching?.monthlyFood;
+                    const canBuyFood = food && (snap.game.money || 0) >= (food.cost || 0);
+                    const foodId = canBuyFood ? food.id : 0;
+                    const foodCost = canBuyFood ? (food.cost || 0) : ((snap.game.money || 0) >= 10 ? 10 : 0);
+                    snap.game.money = Math.max(0, (snap.game.money || 0) - foodCost);
+                    m.stress = Math.max(0, (m.stress || 0) + getMonthlyFoodStressDelta(norm, foodId));
+                }
             }
         }
         return snap;
@@ -2201,6 +2495,8 @@
         LIFE_STAGES,
         LIFE_TYPES,
         LIFE_STAGE_THRESHOLDS,
+        LIFE_STAGE_MULTIPLIERS,
+        LIFE_STAGE_SHORT_FOCUS,
         MR2_MONTHS,
         RANKS,
         DRILLS,
@@ -2212,6 +2508,7 @@
         normalizeSnapshot,
         simulateActionOutcome,
         estimateDrillOutcome,
+        buildMonsterTrainingProfile,
         evaluateMonsterCondition,
         evaluateWeeklyCoaching,
         evaluateBreedingAlignment,

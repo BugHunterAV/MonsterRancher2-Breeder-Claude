@@ -29,7 +29,8 @@
     let lastStatDeltas = [0, 0, 0, 0, 0, 0];
     let prevBioSig = '';
     let prevBio = null;
-    let lastBioDeltas = { loyalty: 0, spoil: 0, fear: 0, form: 0 };
+    let lastBioDeltas = { loyalty: 0, spoil: 0, fear: 0, form: 0, fatigue: 0, stress: 0 };
+    let selectedProfileStat = null;
 
     function persistCopilotPrefs() {
         if (typeof saveCopilotPrefs !== 'function') return;
@@ -203,7 +204,8 @@
         lastStatDeltas = [0, 0, 0, 0, 0, 0];
         prevBioSig = '';
         prevBio = null;
-        lastBioDeltas = { loyalty: 0, spoil: 0, fear: 0, form: 0 };
+        lastBioDeltas = { loyalty: 0, spoil: 0, fear: 0, form: 0, fatigue: 0, stress: 0 };
+        selectedProfileStat = null;
 
         if (!silent) {
             setViewShell(false);
@@ -464,6 +466,7 @@
             prevMonsterSig = sig;
             prevStats = m.stats.slice();
             lastStatDeltas = [0, 0, 0, 0, 0, 0];
+            selectedProfileStat = null;
             return;
         }
         const changed = m.stats.some((val, i) => val !== prevStats[i]);
@@ -479,22 +482,31 @@
         const fear = Math.floor(Number(m.loyalFear) || 0);
         const loyalty = Math.floor((spoil + fear) / 2);
         const form = Math.floor(Number(m.form) || 0);
+        const fatigue = Math.max(0, Math.floor(Number(m.fatigue) || 0));
+        const stress = Math.max(0, Math.floor(Number(m.stress) || 0));
 
         if (sig !== prevBioSig || !prevBio) {
             prevBioSig = sig;
-            prevBio = { loyalty, spoil, fear, form };
-            lastBioDeltas = { loyalty: 0, spoil: 0, fear: 0, form: 0 };
+            prevBio = { loyalty, spoil, fear, form, fatigue, stress };
+            lastBioDeltas = { loyalty: 0, spoil: 0, fear: 0, form: 0, fatigue: 0, stress: 0 };
             return;
         }
-        const changed = loyalty !== prevBio.loyalty || spoil !== prevBio.spoil || fear !== prevBio.fear || form !== prevBio.form;
+        const changed = loyalty !== prevBio.loyalty
+            || spoil !== prevBio.spoil
+            || fear !== prevBio.fear
+            || form !== prevBio.form
+            || fatigue !== prevBio.fatigue
+            || stress !== prevBio.stress;
         if (changed) {
             lastBioDeltas = {
                 loyalty: loyalty - prevBio.loyalty,
                 spoil: spoil - prevBio.spoil,
                 fear: fear - prevBio.fear,
-                form: form - prevBio.form
+                form: form - prevBio.form,
+                fatigue: fatigue - prevBio.fatigue,
+                stress: stress - prevBio.stress
             };
-            prevBio = { loyalty, spoil, fear, form };
+            prevBio = { loyalty, spoil, fear, form, fatigue, stress };
         }
     }
 
@@ -564,6 +576,7 @@
         renderAlignmentCard(ev);
         renderProjectionList(ev.projection, ev.spoilerMode);
         renderBagCard(ev.monster);
+        renderTrainingProfileCard(ev);
         renderDetailsDrawer(ev);
         renderBioGuide(ev);
         renderSaveWatchPicker();
@@ -839,6 +852,7 @@
 
     function renderEnergyMeter(ev) {
         const met = ev.metrics;
+        const vit = ev.vitality;
         const currLI = calcLifespanIndex(ev.monster.fatigue, ev.monster.stress).li;
         const nextLI = ev.afterOutcome ? ev.afterOutcome.li : currLI;
         const toPct = v => Math.max(2, Math.min(98, Math.round((v / 100) * 100)));
@@ -848,6 +862,17 @@
         const nextSafeText = nextLI < 70
             ? 'Continua na zona segura apos a acao'
             : 'Risco de queimar vida se nao descansar';
+
+        const dFat = renderDeltaBadge(lastBioDeltas.fatigue, true);
+        const dStr = renderDeltaBadge(lastBioDeltas.stress, true);
+
+        const fatigueValText = met.visible && vit?.fatigue?.value !== null
+            ? `${dFat}<strong>${vit.fatigue.value} -> ${vit.fatigue.afterValue}</strong>`
+            : `${escapeHTML(vit?.fatigue?.label || 'Leve')}`;
+
+        const stressValText = met.visible && vit?.stress?.value !== null
+            ? `${dStr}<strong>${vit.stress.value} -> ${vit.stress.afterValue}</strong>`
+            : `${escapeHTML(vit?.stress?.label || 'Calmo')}`;
 
         return `
             <div class="cop-vitality-box is-${escapeHTML(met.zone)}">
@@ -871,14 +896,198 @@
                     <span class="cop-legend-dots"><i class="dot-now"></i>Atual <i class="dot-ghost"></i>Apos</span>
                 </div>
 
-                ${met.visible ? `
-                    <div class="cop-minmax-strip">
-                        <span>Fadiga <b>${met.fatigue}</b></span>
-                        <span>Estresse <b>${met.stress}</b></span>
-                        <span>Vida <b>${met.lifespan} sem</b></span>
-                        <span>${escapeHTML(met.lifeType)}</span>
+                ${vit ? `
+                    <div class="cop-submeters-grid">
+                        <div class="cop-submeter-card is-${escapeHTML(vit.fatigue.zone)}" title="Fadiga acumulada por treinos e torneios (aliviada com Nuts Oil e Rest)">
+                            <div class="cop-submeter-head">
+                                <span class="cop-submeter-title">Fadiga</span>
+                                <span class="cop-submeter-val">${fatigueValText}</span>
+                            </div>
+                            <div class="cop-submeter-bar">
+                                <div class="cop-submeter-fill is-${escapeHTML(vit.fatigue.zone)}" style="width:${vit.fatigue.pct}%"></div>
+                                <div class="cop-submeter-ghost" style="left:${vit.fatigue.afterPct}%" title="Previsao de fadiga apos a acao"></div>
+                            </div>
+                        </div>
+
+                        <div class="cop-submeter-card is-${escapeHTML(vit.stress.zone)}" title="Estresse pesa 2x no Indice de Vida! Aliviado com Mint Leaf (-50%), Tablets e Gemini's Pot">
+                            <div class="cop-submeter-head">
+                                <span class="cop-submeter-title">Estresse <em class="cop-stress-weight-pill">2x vida</em></span>
+                                <span class="cop-submeter-val">${stressValText}</span>
+                            </div>
+                            <div class="cop-submeter-bar">
+                                <div class="cop-submeter-fill is-${escapeHTML(vit.stress.zone)}" style="width:${vit.stress.pct}%"></div>
+                                <div class="cop-submeter-warn-mark" style="left:${vit.stress.warnMarkPct}%" title="Zona critica de estresse"></div>
+                                <div class="cop-submeter-ghost" style="left:${vit.stress.afterPct}%" title="Previsao de estresse apos a acao"></div>
+                            </div>
+                        </div>
                     </div>
                 ` : ''}
+
+                ${met.visible ? `
+                    <div class="cop-minmax-strip">
+                        <span>Vida restante: <b>${met.lifespan} / ${met.initialLifespan} sem</b></span>
+                        <span>Curva: <b>${escapeHTML(met.lifeType)}</b></span>
+                    </div>
+                ` : ''}
+            </div>
+        `;
+    }
+
+    function renderTrainingProfileCard(ev) {
+        const container = $('cop-training-profile');
+        if (!container) return;
+        const prof = ev?.trainingProfile;
+        if (!prof) {
+            container.style.display = 'none';
+            container.innerHTML = '';
+            return;
+        }
+        container.style.display = '';
+        const showExact = ev.spoilerMode === 'minmax';
+
+        const activeStatView = (selectedProfileStat !== null && prof.statStageViews && prof.statStageViews[selectedProfileStat])
+            ? prof.statStageViews[selectedProfileStat]
+            : null;
+        const lightColDrill = activeStatView ? activeStatView.lightDrill : prof.defaultPair?.lightDrill;
+        const hardColDrill = activeStatView ? activeStatView.hardDrill : prof.defaultPair?.hardDrill;
+        const stageRows = activeStatView ? activeStatView.rows : (prof.stageExamples || []);
+
+        const skillsHtml = (prof.bestSkills || []).map((sk, idx) => {
+            const isSelected = selectedProfileStat === sk.primaryIndex;
+            const swimBadge = sk.swimBug ? '<span class="cop-tp-swim-tag">LIF->DEF</span>' : '';
+            const penTxt = sk.penaltyAbbr ? `<span class="cop-tag-neg">-${escapeHTML(sk.penaltyAbbr)}</span>` : '';
+            return `
+                <button type="button" class="cop-tp-skill-chip ${idx === 0 ? 'is-top' : ''} ${isSelected ? 'is-selected' : ''} ${sk.isCapped ? 'is-capped' : ''}" data-cop-tp-stat="${sk.primaryIndex}" title="Clique para ver exemplos de ganho de ${escapeHTML(sk.primaryAbbr)} em cada estagio">
+                    <div class="cop-tp-skill-left">
+                        ${typeof GameIcons !== 'undefined' ? GameIcons.action(sk.drillId, 28) : ''}
+                        <div class="cop-tp-skill-meta">
+                            <div class="cop-tp-skill-name">
+                                <strong>${escapeHTML(sk.name)}</strong>
+                                <span class="cop-drill-type ${sk.type === 'hard' ? 'is-hard' : 'is-light'}">${sk.type === 'hard' ? 'Hard' : 'Light'}</span>
+                            </div>
+                            <div class="cop-tp-skill-sub">
+                                <span>${escapeHTML(sk.primaryAbbr)} ${escapeHTML(sk.primaryGrade)} · ${escapeHTML(sk.primaryMultLabel)}</span>
+                                ${penTxt}
+                                ${swimBadge}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="cop-tp-skill-gain">
+                        <strong>${sk.isCapped ? '999' : escapeHTML(sk.currentRange)}</strong>
+                        <span>Prime ${escapeHTML(sk.primeRange)}</span>
+                    </div>
+                </button>
+            `;
+        }).join('');
+
+        const multsHtml = (prof.statMultipliers || []).map(st => {
+            const tierCls = st.growthRate >= 4 ? 'is-high' : (st.growthRate <= 2 ? 'is-low' : 'is-mid');
+            const isSelected = selectedProfileStat === st.statIndex;
+            return `
+                <button type="button" class="cop-tp-mult-chip ${tierCls} ${st.isCapped ? 'is-capped' : ''} ${isSelected ? 'is-selected' : ''}" data-cop-tp-stat="${st.statIndex}" title="Clique para ver os ganhos por estagio em ${escapeHTML(st.name)}">
+                    <div class="cop-tp-mult-top">
+                        <span class="cop-tp-mult-stat">${Icons.stat(st.statIndex, 14)} ${escapeHTML(st.abbr)}</span>
+                        ${st.isCapped ? '<span class="cop-stat-max-pill">MAX</span>' : `<span class="cop-grade-tag ${tierCls}">${escapeHTML(st.grade)}</span>`}
+                    </div>
+                    <div class="cop-tp-mult-val">${escapeHTML(st.multLabel)}</div>
+                </button>
+            `;
+        }).join('');
+
+        const lightHeader = lightColDrill
+            ? `Light: ${escapeHTML(lightColDrill.name)} (${escapeHTML(lightColDrill.primaryAbbr)} ${escapeHTML(lightColDrill.grade)})`
+            : 'Light (-)';
+        const hardHeader = hardColDrill
+            ? `Hard: ${escapeHTML(hardColDrill.name)} (${hardColDrill.swimBug ? 'LIF->DEF' : escapeHTML(hardColDrill.primaryAbbr)} ${escapeHTML(hardColDrill.grade)})`
+            : 'Hard (sem primario)';
+
+        const rowsHtml = stageRows.map(r => {
+            const rowCls = [
+                r.isCurrent ? 'is-current' : '',
+                r.isPassed ? 'is-passed' : '',
+                r.isPrime ? 'is-prime-row' : ''
+            ].filter(Boolean).join(' ');
+            const weekRange = showExact ? `<span class="cop-stage-weeks">Sem ${r.startWeek}-${r.endWeek}</span>` : '';
+            const nowPill = r.isCurrent ? '<span class="cop-stage-now-pill">ATUAL</span>' : '';
+            return `
+                <tr class="${rowCls}">
+                    <td class="cop-st-col-name">
+                        <div class="cop-stage-name-cell">
+                            <strong>${escapeHTML(r.shortLabel)}</strong>
+                            ${nowPill}
+                            ${weekRange}
+                        </div>
+                    </td>
+                    <td class="cop-st-col-mult">
+                        <div class="cop-stage-mult-cell">
+                            <span>${escapeHTML(r.multLabel)}</span>
+                            <div class="cop-stage-mult-track"><div class="cop-stage-mult-fill" style="width:${r.efficiencyPct}%"></div></div>
+                        </div>
+                    </td>
+                    <td class="cop-st-col-gain"><span class="cop-stage-gain-pill is-light">${escapeHTML(r.lightRange)}</span></td>
+                    <td class="cop-st-col-gain"><span class="cop-stage-gain-pill ${r.hardRange === '-' ? 'is-none' : 'is-hard'}">${escapeHTML(r.hardRange)}</span></td>
+                    <td class="cop-st-col-focus"><span class="cop-stage-focus-pill is-${escapeHTML(r.phase)}">${escapeHTML(r.focus)}</span></td>
+                </tr>
+            `;
+        }).join('');
+
+        const focusBadgeHtml = prof.focusId && prof.focusId !== 'auto'
+            ? `<span class="cop-tp-badge">Foco: <strong>${escapeHTML(prof.focusLabel)}</strong></span>`
+            : '';
+
+        container.innerHTML = `
+            <div class="cop-tp-head">
+                <div class="cop-tp-title-wrap">
+                    <span class="btn-icon">${Icons.zap(16)}</span>
+                    <h3>Treino do Mob · ${escapeHTML(prof.variationName)}</h3>
+                </div>
+                <div class="cop-tp-badges">
+                    ${focusBadgeHtml}
+                    <span class="cop-tp-badge">Curva: <strong>${escapeHTML(prof.lifeTypeInfo.label)}</strong></span>
+                    <span class="cop-tp-badge is-stage">Estagio: <strong>${escapeHTML(prof.currentStageLabel)} (${escapeHTML(prof.currentMultLabel)})</strong></span>
+                </div>
+            </div>
+
+            <div class="cop-tp-top-grid">
+                <div class="cop-tp-block">
+                    <div class="cop-tp-subhead">
+                        <span>Melhores Skills para Treinar</span>
+                        <span class="cop-tp-hint">Clique p/ filtrar tabela</span>
+                    </div>
+                    <div class="cop-tp-skills-grid">${skillsHtml}</div>
+                </div>
+
+                <div class="cop-tp-block">
+                    <div class="cop-tp-subhead">
+                        <span>Multiplicadores (A = 2.0x .. E = 0.0x)</span>
+                        <span class="cop-tp-hint">${selectedProfileStat !== null ? `<button type="button" class="cop-tp-reset-btn" data-cop-tp-reset="1">Voltar Auto</button>` : 'Base genetica'}</span>
+                    </div>
+                    <div class="cop-tp-mults-grid">${multsHtml}</div>
+                </div>
+            </div>
+
+            <div class="cop-tp-table-block">
+                <div class="cop-tp-subhead">
+                    <span>Exemplos de Ganho por Estagio da Vida</span>
+                    <span class="cop-tp-pair-tags">
+                        <span class="cop-tp-pair-tag is-light">${lightHeader}</span>
+                        <span class="cop-tp-pair-tag is-hard">${hardHeader}</span>
+                    </span>
+                </div>
+                <div class="cop-stage-table-wrap">
+                    <table class="cop-stage-table">
+                        <thead>
+                            <tr>
+                                <th>Estagio</th>
+                                <th>Mult.</th>
+                                <th>Light</th>
+                                <th>Hard</th>
+                                <th>Foco</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rowsHtml}</tbody>
+                    </table>
+                </div>
             </div>
         `;
     }
@@ -1476,6 +1685,26 @@
                 if (guide) {
                     guide.open = true;
                     guide.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+                return;
+            }
+
+            const tpStatBtn = e.target.closest('[data-cop-tp-stat]');
+            if (tpStatBtn) {
+                const idx = parseInt(tpStatBtn.dataset.copTpStat, 10);
+                if (Number.isInteger(idx) && idx >= 0 && idx <= 5) {
+                    selectedProfileStat = (selectedProfileStat === idx) ? null : idx;
+                    if (appState.copilot.lastEvaluation) {
+                        renderTrainingProfileCard(appState.copilot.lastEvaluation);
+                    }
+                }
+                return;
+            }
+
+            if (e.target.closest('[data-cop-tp-reset]')) {
+                selectedProfileStat = null;
+                if (appState.copilot.lastEvaluation) {
+                    renderTrainingProfileCard(appState.copilot.lastEvaluation);
                 }
                 return;
             }

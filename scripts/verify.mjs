@@ -877,7 +877,96 @@ function verifyCopilotEngine() {
         assert.equal(postMintEv.recommendation.actionType, 'rest', `PostMint (${rMode}) com fadiga alta deve manter Rest`);
     }
 
-    console.log('PASS: copilot.js validado (LI, Prime/Peach, Recuperacao, Gostos, Orcamento, Treinador vs Min-Max, Teto 999, Ciclo de Vida, Estimativas, Condicao, Coaching e correcoes Live).');
+    // 18. Novos recursos: Anti-Loop sobrecarga/odeia Mint Leaf, Errantry segura, Alerta Estresse 2x, Perfil de Treino e Vitalidade
+    // 18a. Sobrecarga severa (F=75, S=48) nos modos hybrid e no_rest -> Mint Leaf + Rest inicial, sem loop >2 Rests seguidos em 12 semanas
+    for (const rMode of ['hybrid', 'no_rest']) {
+        const severeSnap = {
+            source: 'mock',
+            game: { money: 8000, week: 120, inventory: [{ slot: 0, id: 18, name: 'Mint Leaf' }, { slot: 1, id: 23, name: 'Nuts Oil' }] },
+            monster: { name: 'Heavy', main: 'Zuum', sub: 'Zuum', age: 120, stats: [280, 320, 210, 290, 270, 250], growthRates: [3, 4, 2, 4, 3, 3], lifeStage: 4, lifespan: 180, initialLifespan: 350, fatigue: 75, stress: 48, loyalSpoil: 80, loyalFear: 75 }
+        };
+        const sevEv0 = copilot.evaluateCopilot(severeSnap, { spoilerMode: 'minmax', routineMode: rMode });
+        assert.equal(sevEv0.recommendation.actionType, 'rest', `${rMode}: sobrecarga severa deve mandar Rest`);
+        assert.equal(sevEv0.recommendation.itemId, 18, `${rMode}: Rest com estresse 48 deve usar Mint Leaf`);
+
+        let consecutiveRests = 0;
+        let maxConsecutiveRests = 0;
+        let trainWeeksCount = 0;
+        let postRecoveryExtraLoss = 0;
+        for (let w = 0; w < 12; w++) {
+            const stepEv = copilot.evaluateCopilot(severeSnap, { spoilerMode: 'minmax', routineMode: rMode });
+            if (stepEv.recommendation.actionType === 'rest') {
+                consecutiveRests += 1;
+                maxConsecutiveRests = Math.max(maxConsecutiveRests, consecutiveRests);
+            } else {
+                consecutiveRests = 0;
+                trainWeeksCount += 1;
+            }
+            if (w >= 1 && (stepEv.afterOutcome?.extraWeeksLost || 0) > 0) {
+                postRecoveryExtraLoss += 1;
+            }
+            copilot.advanceMockSnapshot(severeSnap, { spoilerMode: 'minmax', routineMode: rMode }, 1);
+        }
+        assert.ok(maxConsecutiveRests <= 2, `${rMode}: nao deve ficar preso em Rest (max=${maxConsecutiveRests})`);
+        assert.ok(trainWeeksCount >= 7, `${rMode}: deve retomar treinos normalmente (treinos=${trainWeeksCount})`);
+        assert.equal(postRecoveryExtraLoss, 0, `${rMode}: apos recuperar na semana 0, nao deve queimar semanas extras`);
+    }
+
+    // Odeia Mint Leaf + estresse 40 -> descansa ate limpar e volta a treinar
+    const hatesMintSnap = {
+        source: 'mock',
+        game: { money: 5000, week: 101, inventory: [{ slot: 0, id: 23, name: 'Nuts Oil' }] },
+        monster: { name: 'Stubborn', main: 'Mocchi', sub: 'Mocchi', age: 120, stats: [300, 260, 260, 300, 260, 260], growthRates: [4, 3, 3, 4, 3, 3], lifeStage: 4, lifespan: 180, initialLifespan: 350, fatigue: 10, stress: 40, itemDislike: 18, loyalSpoil: 80, loyalFear: 75 }
+    };
+    const hatesMintEv = copilot.evaluateCopilot(hatesMintSnap, { spoilerMode: 'minmax', routineMode: 'hybrid' });
+    assert.equal(hatesMintEv.recommendation.actionType, 'rest');
+    assert.notEqual(hatesMintEv.recommendation.itemId, 18);
+    let resumedTrain = false;
+    for (let w = 0; w < 6; w++) {
+        copilot.advanceMockSnapshot(hatesMintSnap, { spoilerMode: 'minmax', routineMode: 'hybrid' }, 1);
+        const evAfter = copilot.evaluateCopilot(hatesMintSnap, { spoilerMode: 'minmax', routineMode: 'hybrid' });
+        if (evAfter.recommendation.actionType === 'light' || evAfter.recommendation.actionType === 'hard') {
+            resumedTrain = true;
+            break;
+        }
+    }
+    assert.ok(resumedTrain, 'Apos limpar estresse sem Mint Leaf, deve voltar a treinar');
+
+    // 18b. Errantry segura (statSum < 500 nao ativa errantry_window) e Alerta de Estresse 2x (>= 28)
+    const weakChildSnap = {
+        source: 'live',
+        game: { money: 5000, week: 10, inventory: [] },
+        monster: { name: 'Tiny', main: 'Hare', sub: 'Hare', age: 20, stats: [80, 90, 60, 80, 95, 50], growthRates: [3, 5, 1, 3, 5, 1], lifeStage: 1, fatigue: 0, stress: 0, loyalSpoil: 60, loyalFear: 50 }
+    };
+    const weakChildEv = copilot.evaluateCopilot(weakChildSnap, { goalMode: 'competitive', routineMode: 'hybrid' });
+    assert.notEqual(weakChildEv.mode, 'errantry_window', 'Monstro com soma < 500 nao deve ativar janela de Errantry');
+
+    const highStressAlertSnap = {
+        source: 'live',
+        game: { money: 5000, week: 10, inventory: [] },
+        monster: { name: 'Stressed', main: 'Tiger', sub: 'Tiger', age: 120, stats: [250, 210, 415, 500, 380, 165], growthRates: [2, 2, 4, 5, 3, 1], lifeStage: 4, fatigue: 5, stress: 30, loyalSpoil: 80, loyalFear: 70 }
+    };
+    const highStressEv = copilot.evaluateCopilot(highStressAlertSnap, { spoilerMode: 'minmax' });
+    assert.ok(highStressEv.alerts.some(a => a.title.includes('Estresse Elevado') && a.priority === 'critical'), 'Estresse >= 28 deve disparar alerta critico');
+
+    // 18c. buildMonsterTrainingProfile e vitality (Treinador vs Min-Max + Swim bug)
+    assert.ok(primeEval.trainingProfile && primeEval.trainingProfile.statMultipliers.length === 6);
+    assert.ok(primeEval.trainingProfile.bestSkills.length >= 3);
+    assert.equal(primeEval.trainingProfile.stageExamples.length, 10);
+    assert.equal(primeEval.trainingProfile.stageExamples.filter(r => r.isCurrent).length, 1);
+    assert.equal(Object.keys(primeEval.trainingProfile.statStageViews).length, 6);
+
+    const plantSwimState = copilot.normalizeSnapshot({
+        monster: { main: 'Plant', sub: 'Plant', stats: [220, 160, 180, 200, 190, 150], growthRates: [5, 2, 2, 2, 2, 1], lifeStage: 4 }
+    });
+    const plantProf = copilot.buildMonsterTrainingProfile(plantSwimState);
+    assert.equal(plantProf.statStageViews[5].hardDrill.id, 'Swim');
+    assert.equal(plantProf.statStageViews[5].hardDrill.grade, 'A');
+
+    assert.ok(trainerForecastEval.vitality && trainerForecastEval.vitality.stress.value === null, 'Modo Treinador oculta numero exato de estresse');
+    assert.ok(primeEval.vitality && typeof primeEval.vitality.stress.value === 'number', 'Modo Min-Max expoe numero exato de estresse');
+
+    console.log('PASS: copilot.js validado (LI, Prime/Peach, Recuperacao, Gostos, Orcamento, Treinador vs Min-Max, Teto 999, Ciclo de Vida, Estimativas, Condicao, Coaching, Anti-Loop e Perfil de Treino).');
 }
 
 async function verifyHtmlStatInputs() {
